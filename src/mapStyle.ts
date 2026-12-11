@@ -1,0 +1,332 @@
+// Builds the MapLibre style: Protomaps basemap (Hebrew labels, simplified for
+// Grandpa) plus our trail, route and point layers. All colours come from
+// legend.ts.
+import { layers as basemapLayers, namedFlavor } from "@protomaps/basemaps";
+import type {
+  ExpressionSpecification, LayerSpecification, StyleSpecification,
+} from "maplibre-gl";
+import {
+  INT_TRAIL, LANE_WIDTH_STOPS, MY_ROUTE, POI_ORDER, POI_TYPES, TRAIL_CASING,
+  TRAIL_COLORS, TRAIL_COLOR_ORDER, UNMARKED,
+} from "./legend";
+
+export const FONT_REGULAR = "Noto Sans Regular";
+export const FONT_BOLD = "Noto Sans Medium";
+
+/** Map labels are bigger than Protomaps' defaults. */
+const TEXT_SCALE = 1.35;
+
+/** Basemap layers that only add clutter for Grandpa. */
+const DROP = new Set(["pois", "address_label", "roads_oneway", "earth_label_islands"]);
+
+export interface StyleUrls {
+  /** Without trailing slash, e.g. https://x.github.io/saba-map */
+  base: string;
+  basemap: string;
+  trails?: string;
+  pois?: string;
+}
+
+type Expr = ExpressionSpecification;
+type Value = unknown;
+
+/** Multiply sizes inside a (possibly zoom-dependent) size expression. */
+export function scaleSize(v: Value, f: number): Value {
+  if (typeof v === "number") return Math.round(v * f * 10) / 10;
+  if (!Array.isArray(v)) return v;
+  const [op] = v;
+  if (op === "interpolate") {
+    const out: Value[] = v.slice(0, 3);
+    for (let i = 3; i < v.length; i += 2) out.push(v[i], scaleSize(v[i + 1], f));
+    return out;
+  }
+  if (op === "step") {
+    const out: Value[] = [v[0], v[1], scaleSize(v[2], f)];
+    for (let i = 3; i < v.length; i += 2) out.push(v[i], scaleSize(v[i + 1], f));
+    return out;
+  }
+  if (op === "case") {
+    const out: Value[] = [op];
+    for (let i = 1; i < v.length - 1; i += 2) out.push(v[i], scaleSize(v[i + 1], f));
+    out.push(scaleSize(v[v.length - 1], f));
+    return out;
+  }
+  if (op === "match") {
+    const out: Value[] = [op, v[1]];
+    for (let i = 2; i < v.length - 1; i += 2) out.push(v[i], scaleSize(v[i + 1], f));
+    out.push(scaleSize(v[v.length - 1], f));
+    return out;
+  }
+  return ["*", v, f];
+}
+
+/** Replace every font stack with ours (only Regular and Medium are shipped). */
+function replaceFonts(v: Value): Value {
+  if (typeof v === "string") {
+    if (v === "Noto Sans Italic" || v.startsWith("Noto Sans Devanagari")) return FONT_REGULAR;
+    return v;
+  }
+  if (Array.isArray(v)) return v.map(replaceFonts);
+  if (v && typeof v === "object") {
+    const out: Record<string, Value> = {};
+    for (const [k, x] of Object.entries(v)) out[k] = replaceFonts(x);
+    return out;
+  }
+  return v;
+}
+
+function simplifyBasemap(src: LayerSpecification[]): LayerSpecification[] {
+  const out: LayerSpecification[] = [];
+  for (const layer of src) {
+    if (DROP.has(layer.id)) continue;
+    const l = replaceFonts(structuredClone(layer)) as LayerSpecification;
+    if (l.type === "symbol" && l.layout) {
+      if (l.layout["text-size"] !== undefined) {
+        l.layout["text-size"] = scaleSize(l.layout["text-size"], TEXT_SCALE) as never;
+      }
+      l.paint = { ...(l.paint ?? {}) };
+      if (l.paint["text-halo-width"] !== undefined) l.paint["text-halo-width"] = 2;
+    }
+    // Unmarked paths and tracks: grey dashed line (CLAUDE.md 6.1).
+    if (l.id === "roads_other" || l.id === "roads_bridges_other") {
+      l.paint = {
+        "line-color": UNMARKED.hex,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 1.2, 14, 2, 17, 3.5],
+        "line-dasharray": [2.5, 1.5],
+      };
+      l.minzoom = 12;
+    }
+    out.push(l);
+  }
+  return out;
+}
+
+/** Zoom-interpolated value: f(laneWidth) at each lane-width stop. */
+function byLane(f: (w: number) => Value): Expr {
+  const e: Value[] = ["interpolate", ["linear"], ["zoom"]];
+  for (const [z, w] of LANE_WIDTH_STOPS) e.push(z, f(w));
+  return e as Expr;
+}
+
+function colorMatch(prop: string): Expr {
+  const e: Value[] = ["match", ["get", prop]];
+  for (const k of TRAIL_COLOR_ORDER) e.push(k, TRAIL_COLORS[k].hex);
+  e.push(TRAIL_COLORS.other.hex);
+  return e as Expr;
+}
+
+function labelMatch(prop: string): Expr {
+  const e: Value[] = ["match", ["get", prop]];
+  for (const k of TRAIL_COLOR_ORDER) e.push(k, TRAIL_COLORS[k].labelHe);
+  e.push(TRAIL_COLORS.other.labelHe);
+  return e as Expr;
+}
+
+export const TRAIL_MINZOOM = 9;
+export const TRAIL_LAYER_IDS = ["trail-casing", "trail-lane-1", "trail-lane-2", "trail-lane-3", "trail-int-blue", "trail-int-orange"];
+
+/** Line layers of the marked trails. `sourceLayer` is "trails" for the
+ *  PMTiles source; tests pass undefined to use a GeoJSON source instead. */
+export function trailLineLayers(source: string, sourceLayer?: string): LayerSpecification[] {
+  const sl = sourceLayer ? { "source-layer": sourceLayer } : {};
+  const base = { source, ...sl, minzoom: TRAIL_MINZOOM, layout: { "line-join": "round", "line-cap": "round" } } as const;
+  const lanes: LayerSpecification[] = [1, 2, 3].map((k) => ({
+    ...base,
+    id: `trail-lane-${k}`,
+    type: "line",
+    filter: ["!=", ["get", `c${k}`], ""],
+    paint: {
+      "line-color": colorMatch(`c${k}`),
+      "line-width": byLane((w) => w),
+      "line-offset": byLane((w) => ["*", ["get", `o${k}`], w]),
+    },
+  }) as LayerSpecification);
+  return [
+    {
+      ...base,
+      id: "trail-highlight",
+      type: "line",
+      filter: ["==", ["get", "rels"], "__none__"],
+      paint: {
+        "line-color": "#FFD400",
+        "line-opacity": 0.85,
+        "line-width": byLane((w) => ["+", ["*", ["get", "lanes"], w], 14]),
+      },
+    } as LayerSpecification,
+    {
+      ...base,
+      id: "trail-casing",
+      type: "line",
+      paint: {
+        "line-color": TRAIL_CASING,
+        "line-width": byLane((w) => ["+", ["*", ["get", "lanes"], w], Math.max(3, w)]),
+      },
+    } as LayerSpecification,
+    ...lanes,
+    {
+      ...base,
+      id: "trail-int-blue",
+      type: "line",
+      filter: ["==", ["get", "is_int"], 1],
+      paint: {
+        "line-color": INT_TRAIL.blue,
+        "line-width": byLane((w) => w),
+        "line-offset": byLane((w) => ["*", ["get", "oi"], w]),
+      },
+    } as LayerSpecification,
+    {
+      ...base,
+      id: "trail-int-orange",
+      type: "line",
+      filter: ["==", ["get", "is_int"], 1],
+      layout: { "line-join": "round", "line-cap": "butt" },
+      paint: {
+        "line-color": INT_TRAIL.orange,
+        "line-width": byLane((w) => w * 0.6),
+        "line-offset": byLane((w) => ["*", ["get", "oi"], w]),
+        "line-dasharray": [1.5, 1.5],
+      },
+    } as LayerSpecification,
+  ];
+}
+
+/** Colour names written along the trails, for a reader who cannot tell red
+ *  from green (DECISIONS.md). */
+export function trailLabelLayer(source: string, sourceLayer?: string): LayerSpecification {
+  const sl = sourceLayer ? { "source-layer": sourceLayer } : {};
+  const second: Expr = ["case", ["!=", ["get", "c2"], ""], ["concat", " / ", labelMatch("c2")], ""];
+  const third: Expr = ["case", ["!=", ["get", "c3"], ""], ["concat", " / ", labelMatch("c3")], ""];
+  const colours: Expr = ["case", ["!=", ["get", "c1"], ""],
+    ["concat", labelMatch("c1"), second, third], ""];
+  const text: Expr = ["case",
+    ["all", ["==", ["get", "is_int"], 1], ["!=", ["get", "c1"], ""]],
+    ["concat", INT_TRAIL.labelHe, " / ", colours],
+    ["==", ["get", "is_int"], 1], INT_TRAIL.labelHe,
+    colours];
+  return {
+    id: "trail-labels",
+    type: "symbol",
+    source,
+    ...sl,
+    minzoom: 13,
+    layout: {
+      "symbol-placement": "line",
+      "symbol-spacing": 260,
+      "text-field": text,
+      "text-font": [FONT_BOLD],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 13, 16, 16, 21],
+      "text-max-angle": 35,
+      "text-keep-upright": true,
+      "text-offset": [0, 0],
+      "text-padding": 4,
+    },
+    paint: {
+      "text-color": "#111111",
+      "text-halo-color": "#FFFFFF",
+      "text-halo-width": 2.5,
+    },
+  } as LayerSpecification;
+}
+
+function poiLayers(source: string): LayerSpecification[] {
+  const minzoomExpr: Value[] = ["match", ["get", "kind"]];
+  for (const k of POI_ORDER) minzoomExpr.push(k, POI_TYPES[k].minzoom);
+  minzoomExpr.push(22);
+  return [{
+    id: "pois",
+    type: "symbol",
+    source,
+    "source-layer": "pois",
+    minzoom: 12,
+    filter: [">=", ["zoom"], minzoomExpr as Expr],
+    layout: {
+      "icon-image": ["concat", "poi-", ["get", "kind"]],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.75, 16, 1],
+      "icon-allow-overlap": false,
+      "text-field": ["step", ["zoom"],
+        ["case", ["==", ["get", "kind"], "peak"],
+          ["case", ["has", "ele"], ["concat", ["to-string", ["get", "ele"]], " מ׳"], ""], ""],
+        15,
+        ["case",
+          ["all", ["==", ["get", "kind"], "peak"], ["has", "ele"]],
+          ["concat", ["coalesce", ["get", "name"], ""], "\n", ["to-string", ["get", "ele"]], " מ׳"],
+          ["coalesce", ["get", "name"], ""]]],
+      "text-font": [FONT_REGULAR],
+      "text-size": 16,
+      "text-anchor": "top",
+      "text-offset": [0, 1.1],
+      "text-optional": true,
+      "text-max-width": 9,
+    },
+    paint: {
+      "text-color": "#222222",
+      "text-halo-color": "#FFFFFF",
+      "text-halo-width": 2,
+    },
+  } as LayerSpecification];
+}
+
+export function buildStyle(urls: StyleUrls): StyleSpecification {
+  const base = basemapLayers("protomaps", namedFlavor("light"), { lang: "he" });
+  const simple = simplifyBasemap(base);
+  const firstSymbol = simple.findIndex((l) => l.type === "symbol");
+  const lines = simple.slice(0, firstSymbol);
+  const labels = simple.slice(firstSymbol);
+
+  const sources: StyleSpecification["sources"] = {
+    protomaps: { type: "vector", url: urls.basemap, attribution: "© OpenStreetMap contributors · Protomaps" },
+    route: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+    measure: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+  };
+  const ours: LayerSpecification[] = [
+    {
+      id: "my-route",
+      type: "line",
+      source: "route",
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": MY_ROUTE.hex,
+        "line-opacity": 0.8,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 6, 14, 14, 17, 22],
+      },
+    },
+  ];
+  const top: LayerSpecification[] = [];
+  if (urls.trails) {
+    sources.trails = { type: "vector", url: urls.trails };
+    ours.push(...trailLineLayers("trails", "trails"));
+    top.push(trailLabelLayer("trails", "trails"));
+  }
+  ours.push(
+    {
+      id: "measure-line",
+      type: "line",
+      source: "measure",
+      filter: ["==", ["geometry-type"], "LineString"],
+      paint: { "line-color": "#111111", "line-width": 4, "line-dasharray": [2, 1.5] },
+    },
+    {
+      id: "measure-points",
+      type: "circle",
+      source: "measure",
+      filter: ["==", ["geometry-type"], "Point"],
+      paint: {
+        "circle-color": "#111111",
+        "circle-radius": 9,
+        "circle-stroke-color": "#FFFFFF",
+        "circle-stroke-width": 3,
+      },
+    },
+  );
+  if (urls.pois) {
+    sources.pois = { type: "vector", url: urls.pois };
+    top.push(...poiLayers("pois"));
+  }
+  return {
+    version: 8,
+    glyphs: `${urls.base}/fonts/{fontstack}/{range}.pbf`,
+    sprite: `${urls.base}/sprites/light`,
+    sources,
+    layers: [...lines, ...ours, ...top, ...labels],
+  };
+}

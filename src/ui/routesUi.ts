@@ -1,0 +1,178 @@
+// "המסלולים שלי" screen, GPX import (family settings) and navigation mode.
+import type { GeoJSONSource } from "maplibre-gl";
+import { DEBUG } from "../config";
+import { estimateMinutes, formatDistance, formatDuration } from "../geo";
+import { NavTracker, walkPoints } from "../navTracker";
+import { deleteRoute, listRoutes, parseGpx, saveRoute, type Route } from "../routes";
+import { loadSettings } from "../settings";
+import { button, h, ICONS, openScreen, svg, toast } from "./dom";
+import type { MapScreen } from "./mapScreen";
+
+let navigating = false;
+export const isNavigating = () => navigating;
+
+function routeFacts(r: Route): HTMLElement[] {
+  const pace = loadSettings().paceKmh;
+  const minutes = estimateMinutes(r.lengthM, r.ascentM ?? 0, pace);
+  return [
+    h("p", { class: "number" }, `אורך המסלול: ${formatDistance(r.lengthM)}`),
+    h("p", { class: "note" }, "נמדד לאורך המסלול."),
+    r.ascentM != null ? h("p", {}, `סך העלייה: ${r.ascentM} מטר`) : null,
+    h("p", { class: "number" }, `זמן משוער: ${formatDuration(minutes)}`),
+    h("p", { class: "note" }, `לפי קצב של ${pace} קמ״ש${r.ascentM != null ? " ועוד 10 דקות לכל 100 מטר עלייה" : ""}.`),
+  ].filter(Boolean) as HTMLElement[];
+}
+
+function showOnMap(ms: MapScreen, r: Route) {
+  ms.setRoute(r.coords);
+  const xs = r.coords.map((c) => c[0]), ys = r.coords.map((c) => c[1]);
+  ms.map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 50, maxZoom: 16 });
+}
+
+export async function openRoutes(ms: MapScreen): Promise<void> {
+  const routes = await listRoutes();
+  const body: Node[] = [];
+  if (!routes.length) {
+    body.push(
+      h("p", { class: "big" }, "עוד אין כאן מסלולים."),
+      h("p", {}, "בן משפחה יכול להוסיף מסלול: עזרה ← הגדרות למשפחה ← הוסף מסלול מקובץ."));
+  }
+  const screen = openScreen("המסלולים שלי", body);
+  for (const r of routes) {
+    screen.el.querySelector(".screen-body")!.append(h("article", { class: "route-card" },
+      h("h2", {}, r.name),
+      ...routeFacts(r),
+      h("div", { class: "row" },
+        button(ICONS.map, "הראה במפה", () => { screen.close(); showOnMap(ms, r); }, "btn"),
+        button(ICONS.go, "צא לדרך", () => { screen.close(); void startNavigation(ms, r); }, "btn btn-primary"))));
+  }
+}
+
+/** Section inside family settings: import and delete routes. */
+export function routesSection(): HTMLElement {
+  const list = h("div", { class: "col" });
+  const status = h("p", { "aria-live": "polite" }, "");
+  const input = h("input", { type: "file", accept: ".gpx,application/gpx+xml,application/xml,text/xml", id: "gpx-input" });
+  const render = async () => {
+    list.replaceChildren();
+    for (const r of await listRoutes()) {
+      list.append(h("div", { class: "route-row" },
+        h("span", {}, `${r.name} · ${formatDistance(r.lengthM)}`),
+        button(ICONS.trash, "מחק", async () => { await deleteRoute(r.id); void render(); }, "btn btn-small")));
+    }
+  };
+  input.addEventListener("change", async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const r = parseGpx(await file.text(), file.name);
+      await saveRoute(r);
+      status.textContent = `✓ המסלול "${r.name}" נשמר (${formatDistance(r.lengthM)}).`;
+    } catch {
+      status.textContent = "הקובץ לא נקרא. צריך קובץ GPX שיש בו מסלול או track.";
+    }
+    input.value = "";
+    void render();
+  });
+  void render();
+  return h("div", { class: "col" },
+    h("label", { class: "field" }, h("span", {}, "הוסף מסלול מקובץ GPX"), input),
+    status, list);
+}
+
+async function requestWakeLock(): Promise<WakeLockSentinel | null> {
+  try {
+    return await navigator.wakeLock.request("screen");
+  } catch {
+    return null;
+  }
+}
+
+export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
+  const s = loadSettings();
+  const tracker = new NavTracker(r.coords, {
+    offRouteMeters: s.offRouteMeters,
+    offRouteSeconds: s.offRouteSeconds,
+    maxAccuracyM: 30,
+    arriveMeters: 30,
+  });
+  navigating = true;
+  ms.setRoute(r.coords);
+
+  // The screen stays on while navigating (5.1). Re-acquire when coming back.
+  let lock = await requestWakeLock();
+  const onVisible = async () => {
+    if (document.visibilityState === "visible" && navigating && (!lock || lock.released)) lock = await requestWakeLock();
+  };
+  document.addEventListener("visibilitychange", onVisible);
+
+  const remaining = h("p", { class: "nav-big" }, `נשארו ${formatDistance(tracker.totalM)}`);
+  const walked = h("p", { class: "nav-mid" }, "הלכת 0 מטר");
+  const alertBox = h("div", { class: "nav-alert", hidden: true });
+  const finishBtn = button(ICONS.stop, "סיים", () => finish(), "btn btn-finish");
+  const panel = h("div", { class: "nav-panel" }, remaining, walked, alertBox, finishBtn);
+  ms.setTopPanel(panel);
+  if (!lock) toast("שימו לב: המסך עלול לכבות. כדאי להגדיל את זמן כיבוי המסך בהגדרות הטלפון.", 8000, "toast-warn");
+
+  // Follow Grandpa, unless he moved the map himself in the last 20 s.
+  let userMovedAt = 0;
+  const onDrag = () => { userMovedAt = Date.now(); };
+  ms.map.on("dragstart", onDrag);
+
+  const update = (f: { lon: number; lat: number; accuracy: number; time: number }) => {
+    const st = tracker.update(f);
+    const minutes = estimateMinutes(st.remainingM, 0, s.paceKmh);
+    remaining.textContent = st.arrived ? "הגעת לסוף המסלול" : `נשארו ${formatDistance(st.remainingM)} · ${formatDuration(minutes)}`;
+    walked.textContent = `הלכת ${formatDistance(st.walkedM)}`;
+    if (st.offRoute && !st.arrived) {
+      alertBox.hidden = false;
+      alertBox.replaceChildren(
+        h("strong", {}, "יצאת מהמסלול"),
+        svg(`<svg viewBox="0 0 40 40" width="56" height="56"><g transform="rotate(${st.offRoute.bearing.toFixed(0)} 20 20)"><path d="M20 3 L30 22 L22 19 L22 37 L18 37 L18 19 L10 22 Z" fill="#fff"/></g></svg>`, "dir-arrow"),
+        h("span", {}, `המסלול במרחק ${formatDistance(st.offRoute.distanceM)}, לכיוון החץ`));
+      const src = ms.map.getSource("measure") as GeoJSONSource | undefined;
+      src?.setData({ type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[f.lon, f.lat], st.offRoute.toPoint] } }] });
+    } else {
+      alertBox.hidden = true;
+      (ms.map.getSource("measure") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: [] });
+    }
+    if (st.alertNow) navigator.vibrate?.([400, 200, 400]);
+    if (st.arrived) panel.classList.add("arrived");
+    if (Date.now() - userMovedAt > 20_000) ms.map.easeTo({ center: [f.lon, f.lat], zoom: Math.max(ms.map.getZoom(), 15), duration: 500 });
+  };
+  const off = ms.locator.onFix(update);
+
+  let simTimer: number | null = null;
+  if (DEBUG) {
+    panel.append(button(ICONS.go, "הליכה מדומה", () => {
+      // Replays the route quickly, with a detour in the middle to test the alert.
+      const pts = walkPoints(r.coords, 15);
+      let i = 0, t = Date.now();
+      simTimer = window.setInterval(() => {
+        if (i >= pts.length) { if (simTimer) clearInterval(simTimer); return; }
+        let [lon, lat] = pts[i];
+        const detour = i > pts.length * 0.4 && i < pts.length * 0.4 + 12;
+        if (detour) lon += 0.0009;
+        t += 5000;
+        ms.locator.simulate({ lon, lat, accuracy: 8, speed: 1.2, gpsHeading: null, time: t });
+        i++;
+      }, 250);
+    }, "btn btn-small debug-walk"));
+  } else {
+    void ms.locator.start();
+  }
+  if (ms.locator.fix) update(ms.locator.fix);
+
+  function finish() {
+    navigating = false;
+    off();
+    if (simTimer) clearInterval(simTimer);
+    ms.locator.endSimulation();
+    ms.map.off("dragstart", onDrag);
+    document.removeEventListener("visibilitychange", onVisible);
+    void lock?.release().catch(() => undefined);
+    ms.setTopPanel(null);
+    ms.setRoute(null);
+    (ms.map.getSource("measure") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: [] });
+  }
+}

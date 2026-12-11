@@ -1,0 +1,136 @@
+# Builds the map data and the app, and publishes both to GitHub Pages.
+# - On every push to main (data is reused from this month's cache).
+# - Once a month, to refresh the map data (CLAUDE.md 6.7).
+# - By hand: Actions -> build-data -> Run workflow.
+name: build-data
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rebuild_data:
+        description: "Build the map data again (not only the app)"
+        type: boolean
+        default: true
+  schedule:
+    - cron: "17 3 1 * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  PMTILES_VERSION: "1.31.2"
+  TIPPECANOE_VERSION: "2.79.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Data cache key (one per month)
+        id: key
+        run: echo "key=data-$(date -u +%Y-%m)-v1" >> "$GITHUB_OUTPUT"
+
+      - name: Restore this month's data
+        id: data
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.rebuild_data)
+        uses: actions/cache/restore@v6
+        with:
+          path: public/data
+          key: ${{ steps.key.outputs.key }}
+          restore-keys: ${{ steps.key.outputs.key }}-
+
+      - name: Is the map data already here?
+        id: have
+        run: |
+          if [ -f public/data/manifest.json ] && [ -f public/data/basemap.pmtiles ]; then
+            echo "data=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "data=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore tippecanoe
+        id: tippecanoe
+        if: steps.have.outputs.data != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/tippecanoe-bin
+          key: tippecanoe-${{ env.TIPPECANOE_VERSION }}
+
+      - name: Build tippecanoe from source
+        if: steps.have.outputs.data != 'true' && steps.tippecanoe.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsqlite3-dev zlib1g-dev
+          git clone --depth 1 --branch "$TIPPECANOE_VERSION" https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          make -C /tmp/tippecanoe -j"$(nproc)"
+          mkdir -p ~/tippecanoe-bin
+          cp /tmp/tippecanoe/tippecanoe ~/tippecanoe-bin/
+
+      - name: Install pmtiles, tippecanoe and pyosmium
+        if: steps.have.outputs.data != 'true'
+        run: |
+          curl -fsSL -o /tmp/pmtiles.tar.gz "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz"
+          mkdir -p ~/bin && tar -xzf /tmp/pmtiles.tar.gz -C ~/bin pmtiles
+          cp ~/tippecanoe-bin/tippecanoe ~/bin/
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          python -m pip install --upgrade pip
+          python -m pip install osmium
+
+      - name: Build map data
+        if: steps.have.outputs.data != 'true'
+        run: bash pipeline/build.sh
+
+      - name: Save this month's data
+        if: steps.have.outputs.data != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: public/data
+          key: ${{ steps.key.outputs.key }}-${{ github.run_id }}
+
+      - name: Map file sizes
+        run: |
+          ls -la public/data
+          python -c "import json; m=json.load(open('public/data/manifest.json', encoding='utf-8')); [print(f\"{f['name']}: {f['bytes']/1048576:.1f} MB\") for f in m['files']]; print('total:', round(sum(f['bytes'] for f in m['files'])/1048576, 1), 'MB')" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the app
+        run: |
+          npm ci
+          npm test
+          npm run build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dev-dist/
+# Map data is built in GitHub Actions and published straight to GitHub Pages.
+public/data/
+test-results/
+playwright-report/
+e2e/screenshots/
+__pycache__/
+*.pyc
+.vite/

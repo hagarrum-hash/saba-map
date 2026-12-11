@@ -1,0 +1,125 @@
+// The single source of colours and symbols (CLAUDE.md 8.1).
+// Both the map style (mapStyle.ts) and the legend screens are built from
+// this file, so the legend can never disagree with the map.
+//
+// Grandpa has trouble telling red from green (DECISIONS.md), so:
+//  - every trail line also carries its colour name as text (labelHe),
+//  - red is bright and green is dark, so they differ in lightness too.
+
+export type TrailColorKey =
+  | "red" | "blue" | "green" | "black" | "purple" | "orange" | "yellow" | "other";
+
+export interface TrailColor {
+  hex: string;
+  /** Word written on the map line and in cards: "אדום". */
+  labelHe: string;
+  /** "שביל אדום". */
+  trailHe: string;
+}
+
+export const TRAIL_COLORS: Record<TrailColorKey, TrailColor> = {
+  red: { hex: "#E8261C", labelHe: "אדום", trailHe: "שביל אדום" },
+  blue: { hex: "#1565C0", labelHe: "כחול", trailHe: "שביל כחול" },
+  green: { hex: "#0B6B2E", labelHe: "ירוק", trailHe: "שביל ירוק" },
+  black: { hex: "#1A1A1A", labelHe: "שחור", trailHe: "שביל שחור" },
+  purple: { hex: "#8E24AA", labelHe: "סגול", trailHe: "שביל סגול" },
+  orange: { hex: "#F57C00", labelHe: "כתום", trailHe: "שביל כתום" },
+  yellow: { hex: "#E6B800", labelHe: "צהוב", trailHe: "שביל צהוב" },
+  other: { hex: "#795548", labelHe: "מסומן", trailHe: "שביל מסומן" },
+};
+
+/** The order of TRAIL_COLORS keys. Must match PALETTE in pipeline/trails.py. */
+export const TRAIL_COLOR_ORDER: TrailColorKey[] =
+  ["red", "blue", "green", "black", "purple", "orange", "yellow", "other"];
+
+/** Israel National Trail: white, blue and orange stripes in the field. */
+export const INT_TRAIL = {
+  blue: "#1565C0",
+  orange: "#FF8F00",
+  labelHe: "שביל ישראל",
+};
+
+/** Trails without markings, from the basemap's paths. */
+export const UNMARKED = { hex: "#6E6E6E", labelHe: "שביל לא מסומן" };
+
+/** White outline drawn under every marked trail, so it stands out. */
+export const TRAIL_CASING = "#FFFFFF";
+
+/** The route Grandpa chose (GPX): thick pink line under the trails. */
+export const MY_ROUTE = { hex: "#FF3EA5", labelHe: "המסלול שלי" };
+
+/** Grandpa's position. */
+export const ME = { hex: "#1E6FFF", accuracyFill: "rgba(30,111,255,0.15)", labelHe: "אתה כאן" };
+
+/** Points of interest (CLAUDE.md 6.3): at most 8 kinds. */
+export type PoiKind =
+  | "spring" | "viewpoint" | "drinking_water" | "parking"
+  | "peak" | "cave" | "ruins" | "camp";
+
+export interface PoiType {
+  labelHe: string;
+  sentenceHe: string;
+  minzoom: number;
+  color: string;
+  /** SVG path data drawn in white on a coloured circle, 24x24 box. */
+  path: string;
+}
+
+export const POI_TYPES: Record<PoiKind, PoiType> = {
+  spring: {
+    labelHe: "מעיין", sentenceHe: "מעיין. לא תמיד יש בו מים, ולא תמיד אפשר לשתות מהם.",
+    minzoom: 13, color: "#0277BD",
+    path: "M12 3c3 4.5 6 8 6 11a6 6 0 0 1-12 0c0-3 3-6.5 6-11z",
+  },
+  viewpoint: {
+    labelHe: "תצפית", sentenceHe: "נקודת תצפית.",
+    minzoom: 13, color: "#6A1B9A",
+    path: "M12 6C7 6 3.5 9.5 2 12c1.5 2.5 5 6 10 6s8.5-3.5 10-6c-1.5-2.5-5-6-10-6zm0 9.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z",
+  },
+  drinking_water: {
+    labelHe: "מי שתייה", sentenceHe: "ברז מי שתייה.",
+    minzoom: 14, color: "#00838F",
+    path: "M5 6h9v3h3a2 2 0 0 1 2 2v3h-3v-2h-2v1H5zM17.5 16c.8 1.2 1.5 2.2 1.5 3a1.5 1.5 0 0 1-3 0c0-.8.7-1.8 1.5-3z",
+  },
+  parking: {
+    labelHe: "חניה", sentenceHe: "חניה לרכב.",
+    minzoom: 14, color: "#1565C0",
+    path: "M7 4h6a5 5 0 0 1 0 10h-3v6H7zm3 3v4h3a2 2 0 0 0 0-4z",
+  },
+  peak: {
+    labelHe: "פסגה", sentenceHe: "פסגה. המספר לידה הוא הגובה במטרים מעל פני הים.",
+    minzoom: 12, color: "#5D4037",
+    path: "M12 4l9 16H3z",
+  },
+  cave: {
+    labelHe: "מערה", sentenceHe: "פתח של מערה. לא להיכנס בלי פנס וליווי.",
+    minzoom: 14, color: "#424242",
+    path: "M3 20c0-8 4-14 9-14s9 6 9 14h-5c0-4-1.8-7-4-7s-4 3-4 7z",
+  },
+  ruins: {
+    labelHe: "עתיקות", sentenceHe: "אתר עתיקות או חורבה.",
+    minzoom: 14, color: "#8D6E63",
+    path: "M4 20h16v-2H4zM6 17h3V8H6zm4.5 0h3V8h-3zM15 17h3V8h-3zM4 7h16L12 3z",
+  },
+  camp: {
+    labelHe: "חניון", sentenceHe: "חניון לילה או חניון פיקניק.",
+    minzoom: 14, color: "#2E7D32",
+    path: "M12 4l9 16h-6l-3-6-3 6H3z",
+  },
+};
+
+export const POI_ORDER: PoiKind[] =
+  ["spring", "viewpoint", "drinking_water", "parking", "peak", "cave", "ruins", "camp"];
+
+/** Lane width in px at a zoom (trails with several colours draw parallel lanes). */
+export const LANE_WIDTH_STOPS: [number, number][] = [[9, 1.6], [12, 3], [14, 4.5], [17, 7]];
+
+/** Text for a way's colours, e.g. "אדום" or "אדום / ירוק". */
+export function colorsLabel(colors: string, isInt: boolean): string {
+  const parts = colors
+    .split(";")
+    .filter(Boolean)
+    .map((c) => TRAIL_COLORS[c as TrailColorKey]?.labelHe ?? TRAIL_COLORS.other.labelHe);
+  if (isInt) parts.unshift(INT_TRAIL.labelHe);
+  return parts.join(" / ");
+}

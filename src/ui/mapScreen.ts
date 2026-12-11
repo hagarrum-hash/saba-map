@@ -1,0 +1,350 @@
+// The main screen (CLAUDE.md 8.2): top bar, map, zoom buttons, legend strip,
+// four buttons and the emergency button.
+import { Map as MapLibreMap, addProtocol, setWorkerUrl, type GeoJSONSource, type Map as MlMap, type MapMouseEvent, type PointLike } from "maplibre-gl";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { FileSource, PMTiles, Protocol } from "pmtiles";
+import type { Feature, FeatureCollection } from "geojson";
+import { POOR_ACCURACY_M } from "../config";
+import {
+  airDistanceM, bearingDeg, compassWord, estimateMinutes, formatDistance, formatDuration, type LonLat,
+} from "../geo";
+import { INT_TRAIL, POI_ORDER, TRAIL_COLORS, type TrailColorKey } from "../legend";
+import { Locator, MeMarker } from "../location";
+import { buildStyle } from "../mapStyle";
+import { mountScaleBar } from "../scale";
+import { loadSettings } from "../settings";
+import type { Installed, Role } from "../storage/data";
+import { pathAlongLines } from "../trailPath";
+import { button, closeSheet, h, ICONS, openSheet, svg, toast } from "./dom";
+import { openEmergency } from "./emergency";
+import { legendStrip, northArrowSvg, openLegend, poiIconSvg, trailSwatch } from "./legendScreen";
+
+export interface TrailRecord {
+  id: number;
+  name: string;
+  name_en: string;
+  color: string;
+  is_int: number;
+  ref: string;
+  network: string;
+  bbox: [number, number, number, number];
+  length_km: number;
+  parent?: number;
+}
+
+export interface MapScreen {
+  map: MlMap;
+  locator: Locator;
+  me: MeMarker;
+  trails: Map<number, TrailRecord>;
+  setBottom: (el: HTMLElement | null) => void;
+  setRoute: (coords: LonLat[] | null) => void;
+  /** Top panel used by navigation mode; null removes it. */
+  setTopPanel: (el: HTMLElement | null) => void;
+}
+
+// MapLibre 6 loads its worker from a URL next to its module; after bundling it
+// must be pointed at the copy Vite emits (also cached by the service worker).
+setWorkerUrl(maplibreWorkerUrl);
+
+const protocol = new Protocol();
+let protocolAdded = false;
+
+const TRAIL_QUERY_LAYERS = ["trail-lane-1", "trail-lane-2", "trail-lane-3", "trail-int-blue", "trail-casing"];
+
+export async function createMapScreen(
+  inst: Installed,
+  files: Map<Role, File>,
+  actions: { openRoutes: () => void; openHelp: () => void },
+): Promise<MapScreen> {
+  if (!protocolAdded) {
+    addProtocol("pmtiles", protocol.tile);
+    protocolAdded = true;
+  }
+  const url = (role: Role) => {
+    const f = files.get(role);
+    if (!f) return undefined;
+    protocol.add(new PMTiles(new FileSource(f)));
+    return `pmtiles://${f.name}`;
+  };
+  const basemap = url("basemap")!;
+  const trailsUrl = url("trails");
+  const poisUrl = url("pois");
+  const trails = new Map<number, TrailRecord>();
+  const idx = files.get("trails-index");
+  if (idx) for (const r of JSON.parse(await idx.text()) as TrailRecord[]) trails.set(r.id, r);
+
+  const app = document.getElementById("app")!;
+  app.replaceChildren();
+  app.className = "app-map";
+
+  // Top bar
+  const scaleHost = h("div", { class: "scale", "aria-label": "סרגל קנה מידה" });
+  const emergencyBtn = button(ICONS.emergency, "חירום", () => openEmergency(locator), "btn btn-emergency");
+  const top = h("header", { class: "topbar" },
+    h("div", { class: "north", title: "צפון" }, svg(northArrowSvg(), "north-svg")),
+    scaleHost,
+    emergencyBtn);
+  const topPanelHost = h("div", { class: "top-panel-host" });
+  const mapEl = h("div", { id: "map", class: "map" });
+  const offline = h("div", { class: "offline-badge" }, "✓ עובד בלי אינטרנט");
+  const accuracyWarn = h("div", { class: "accuracy-warn", hidden: true }, "המיקום לא מדויק כרגע");
+  const zoom = h("div", { class: "zoom" },
+    button(ICONS.plus, "קרוב", () => map.zoomIn(), "btn btn-zoom"),
+    button(ICONS.minus, "רחוק", () => map.zoomOut(), "btn btn-zoom"));
+  const bottomHost = h("div", { class: "bottom-host" });
+  const mainButtons = h("nav", { class: "main-buttons" },
+    button(ICONS.whereAmI, "איפה אני?", () => void whereAmI(), "btn"),
+    button(ICONS.howFar, "כמה רחוק?", () => startHowFar(), "btn"),
+    button(ICONS.routes, "המסלולים שלי", () => actions.openRoutes(), "btn"),
+    button(ICONS.help, "עזרה", () => actions.openHelp(), "btn"));
+  const strip = legendStrip(openLegend);
+  app.append(top, topPanelHost,
+    h("div", { class: "map-wrap" }, mapEl, offline, accuracyWarn, zoom),
+    bottomHost, strip, mainButtons);
+
+  const [w, s, e, n] = inst.region.bbox;
+  const pad = 0.3;
+  const map = new MapLibreMap({
+    container: mapEl,
+    style: buildStyle({ base: location.origin + import.meta.env.BASE_URL.replace(/\/$/, ""), basemap, trails: trailsUrl, pois: poisUrl }),
+    bounds: [[w, s], [e, n]],
+    maxBounds: [[w - pad, s - pad], [e + pad, n + pad]],
+    minZoom: 6,
+    maxZoom: 18,
+    // The map always points north (8.1).
+    dragRotate: false,
+    touchPitch: false,
+    pitchWithRotate: false,
+    rollEnabled: false,
+    maxPitch: 0,
+    doubleClickZoom: false,
+    renderWorldCopies: false,
+    attributionControl: { compact: false },
+    localIdeographFontFamily: false,
+  });
+  map.touchZoomRotate.disableRotation();
+  map.keyboard.disableRotation();
+  mountScaleBar(map, scaleHost);
+
+  map.on("load", () => {
+    for (const k of POI_ORDER) addSvgImage(map, `poi-${k}`, poiIconSvg(k, 64));
+    const saved = sessionStorage.getItem("saba-map:view");
+    if (saved) {
+      const v = JSON.parse(saved) as { c: [number, number]; z: number };
+      map.jumpTo({ center: v.c, zoom: v.z });
+    }
+  });
+  map.on("moveend", () => {
+    const c = map.getCenter();
+    sessionStorage.setItem("saba-map:view", JSON.stringify({ c: [c.lng, c.lat], z: map.getZoom() }));
+  });
+
+  if ("serviceWorker" in navigator) {
+    void navigator.serviceWorker.getRegistration().then((r) => {
+      if (!r?.active) offline.textContent = "✓ המפה שמורה בטלפון";
+    });
+  }
+
+  const locator = new Locator();
+  const me = new MeMarker(map);
+  let lastFix: LonLat | null = null;
+  locator.onFix((f) => {
+    lastFix = [f.lon, f.lat];
+    me.update(f, locator.heading);
+    accuracyWarn.hidden = f.accuracy <= POOR_ACCURACY_M;
+  });
+  locator.onHeading(() => me.setHeading(locator.heading));
+  window.addEventListener("saba-compass-tip", () =>
+    toast("כדי שהחץ יראה לאן אתה פונה: הזז את הטלפון באוויר בצורת 8, כמה פעמים.", 9000));
+
+  async function whereAmI() {
+    closeSheet();
+    if (locator.fix) {
+      map.easeTo({ center: [locator.fix.lon, locator.fix.lat], zoom: Math.max(map.getZoom(), 15) });
+      return;
+    }
+    toast("מחפש את המיקום שלך...", 4000);
+    const r = await locator.start();
+    if (r === "denied") {
+      toast("אין הרשאה למיקום. בקשו מבן משפחה לאשר מיקום לאפליקציה בהגדרות הטלפון.", 10000, "toast-warn");
+      return;
+    }
+    const found = locator.fix as { lon: number; lat: number } | null;
+    if (found) {
+      map.easeTo({ center: [found.lon, found.lat], zoom: Math.max(map.getZoom(), 15) });
+    } else {
+      toast("עדיין לא נמצא מיקום. עמדו במקום פתוח, רחוק מבניינים, ונסו שוב.", 8000, "toast-warn");
+    }
+  }
+
+  // Trail card (8.4)
+  function showTrailCard(rec: TrailRecord) {
+    const colourKey = (rec.is_int ? "int" : (rec.color || "other")) as TrailColorKey | "int";
+    const title = rec.is_int ? INT_TRAIL.labelHe : TRAIL_COLORS[colourKey as TrailColorKey]?.trailHe ?? TRAIL_COLORS.other.trailHe;
+    const name = rec.name && rec.name !== title ? rec.name : "";
+    openSheet([
+      h("div", { class: "card-title" }, trailSwatch(colourKey), h("div", {},
+        h("h2", {}, title), name ? h("p", {}, name) : null)),
+      h("p", { class: "number" }, `אורך השביל כולו: ${formatDistance(rec.length_km * 1000)}`),
+      h("p", { class: "note" }, "האורך נמדד לאורך השביל, מתוך המפה."),
+      h("div", { class: "row" },
+        button(ICONS.map, "הראה את כל השביל", () => highlightTrail(rec), "btn btn-primary")),
+    ], { onClose: () => clearHighlight() });
+  }
+
+  function highlightTrail(rec: TrailRecord) {
+    map.setFilter("trail-highlight", ["in", `,${rec.id},`, ["get", "rels"]]);
+    map.fitBounds([[rec.bbox[0], rec.bbox[1]], [rec.bbox[2], rec.bbox[3]]], { padding: 40, maxZoom: 16 });
+  }
+  function clearHighlight() {
+    if (map.getLayer("trail-highlight")) map.setFilter("trail-highlight", ["==", ["get", "rels"], "__none__"]);
+  }
+
+  function trailsAt(pt: PointLike & { x: number; y: number }, r = 16): TrailRecord[] {
+    const layers = TRAIL_QUERY_LAYERS.filter((id) => map.getLayer(id));
+    if (!layers.length) return [];
+    const feats = map.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers });
+    const ids = new Set<number>();
+    for (const f of feats) {
+      for (const id of String(f.properties?.rels ?? "").split(",").filter(Boolean)) ids.add(Number(id));
+    }
+    const recs = [...ids].map((id) => trails.get(id)).filter((x): x is TrailRecord => !!x);
+    // Show a whole trail, not its sections: drop children of a listed parent.
+    const listed = new Set(recs.map((r) => r.id));
+    return recs.filter((r) => !(r.parent && listed.has(r.parent)));
+  }
+
+  function onTrailClick(ev: MapMouseEvent) {
+    const recs = trailsAt(ev.point);
+    if (!recs.length) return;
+    if (recs.length === 1) return showTrailCard(recs[0]);
+    openSheet([
+      h("h2", {}, "איזה שביל?"),
+      ...recs.slice(0, 6).map((r) => {
+        const key = (r.is_int ? "int" : (r.color || "other")) as TrailColorKey | "int";
+        const label = r.is_int ? INT_TRAIL.labelHe : (TRAIL_COLORS[key as TrailColorKey]?.trailHe ?? TRAIL_COLORS.other.trailHe);
+        return h("button", { type: "button", class: "btn btn-choice", onclick: () => showTrailCard(r) },
+          trailSwatch(key), h("span", { class: "label" }, r.name && r.name !== label ? `${label}: ${r.name}` : label));
+      }),
+    ]);
+  }
+
+  // "כמה רחוק?" (8.5)
+  let howFar: { points: LonLat[]; banner: HTMLElement } | null = null;
+  function setMeasure(features: Feature[]) {
+    (map.getSource("measure") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features } as FeatureCollection);
+  }
+  function startHowFar() {
+    closeSheet();
+    endHowFar();
+    const useGps = !!locator.fix;
+    const banner = h("div", { class: "howfar-banner" },
+      h("p", { class: "big" }, useGps ? "לחצו על נקודה במפה" : "לחצו על נקודה ראשונה במפה"),
+      button(ICONS.close, "ביטול", () => endHowFar(), "btn"));
+    topPanelHost.append(banner);
+    howFar = { points: [], banner };
+    mapEl.classList.add("crosshair");
+  }
+  function endHowFar() {
+    howFar?.banner.remove();
+    howFar = null;
+    mapEl.classList.remove("crosshair");
+    setMeasure([]);
+  }
+  function onHowFarClick(ev: MapMouseEvent) {
+    if (!howFar) return;
+    const p: LonLat = [ev.lngLat.lng, ev.lngLat.lat];
+    const from = lastFix && locator.fix ? lastFix : howFar.points[0];
+    if (!from) {
+      howFar.points.push(p);
+      setMeasure([{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }]);
+      (howFar.banner.querySelector("p") as HTMLElement).textContent = "עכשיו לחצו על הנקודה השנייה";
+      return;
+    }
+    showHowFarResult(from, p, !!(lastFix && locator.fix));
+    howFar.banner.remove();
+    howFar = null;
+    mapEl.classList.remove("crosshair");
+  }
+  function showHowFarResult(from: LonLat, to: LonLat, fromIsMe: boolean) {
+    const air = airDistanceM(from, to);
+    const brg = bearingDeg(from, to);
+    const features: Feature[] = [
+      { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [from, to] } },
+      { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: from } },
+      { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: to } },
+    ];
+    const lines: HTMLElement[] = [
+      h("div", { class: "result-line" },
+        svg(`<svg viewBox="0 0 40 40" width="56" height="56"><g transform="rotate(${brg.toFixed(0)} 20 20)"><path d="M20 3 L30 22 L22 19 L22 37 L18 37 L18 19 L10 22 Z" fill="#111"/></g></svg>`, "dir-arrow"),
+        h("p", { class: "number" }, `בקו אווירי: ${formatDistance(air)}, לכיוון ${compassWord(brg)}`)),
+    ];
+    const along = alongTrail(from, to);
+    if (along) {
+      features[0] = { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: along.coords } };
+      const minutes = estimateMinutes(along.lengthM, 0, loadSettings().paceKmh);
+      lines.push(h("p", { class: "number" }, `לאורך השביל: ${formatDistance(along.lengthM)}, ${formatDuration(minutes)} הליכה`));
+    } else if (fromIsMe) {
+      lines.push(h("p", { class: "note" }, "המרחק לאורך השביל לא ידוע: אתה והנקודה לא על אותו שביל מסומן."));
+    }
+    setMeasure(features);
+    openSheet([
+      h("h2", {}, fromIsMe ? "מהמקום שלך עד הנקודה" : "בין שתי הנקודות"),
+      ...lines,
+    ], { onClose: () => setMeasure([]) });
+  }
+  function alongTrail(from: LonLat, to: LonLat): { lengthM: number; coords: LonLat[] } | null {
+    if (!map.getSource("trails")) return null;
+    const a = trailsAt(map.project(from), 22);
+    const b = new Set(trailsAt(map.project(to), 22).map((r) => r.id));
+    let best: { lengthM: number; coords: LonLat[] } | null = null;
+    for (const rec of a) {
+      if (!b.has(rec.id)) continue;
+      const feats = map.querySourceFeatures("trails", {
+        sourceLayer: "trails",
+        filter: ["in", `,${rec.id},`, ["get", "rels"]],
+      });
+      const lines: LonLat[][] = [];
+      for (const f of feats) {
+        if (f.geometry.type === "LineString") lines.push(f.geometry.coordinates as LonLat[]);
+        else if (f.geometry.type === "MultiLineString") lines.push(...(f.geometry.coordinates as LonLat[][]));
+      }
+      const p = pathAlongLines(lines, from, to, 30);
+      if (p && (!best || p.lengthM < best.lengthM)) best = p;
+    }
+    return best;
+  }
+
+  map.on("click", (ev) => {
+    if (howFar) onHowFarClick(ev);
+    else onTrailClick(ev);
+  });
+
+  return {
+    map,
+    locator,
+    me,
+    trails,
+    setBottom: (el) => bottomHost.replaceChildren(...(el ? [el] : [])),
+    setRoute: (coords) => {
+      (map.getSource("route") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: coords ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] : [],
+      });
+    },
+    setTopPanel: (el) => {
+      topPanelHost.replaceChildren(...(el ? [el] : []));
+      mainButtons.hidden = !!el;
+      strip.hidden = !!el;
+    },
+  };
+}
+
+function addSvgImage(map: MlMap, id: string, markup: string) {
+  const img = new Image(64, 64);
+  img.onload = () => {
+    if (!map.hasImage(id)) map.addImage(id, img, { pixelRatio: 2 });
+  };
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+}
