@@ -57,7 +57,7 @@ export function routesSection(): HTMLElement {
     list.replaceChildren();
     for (const r of await listRoutes()) {
       list.append(h("div", { class: "route-row" },
-        h("span", {}, `${r.name} · ${formatDistance(r.lengthM)}`),
+        h("span", {}, `${r.name} · ${formatDistance(r.lengthM)} לאורך המסלול`),
         button(ICONS.trash, "מחק", async () => { await deleteRoute(r.id); void render(); }, "btn btn-small")));
     }
   };
@@ -129,7 +129,7 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
       alertBox.replaceChildren(
         h("strong", {}, "יצאת מהמסלול"),
         svg(`<svg viewBox="0 0 40 40" width="56" height="56"><g transform="rotate(${st.offRoute.bearing.toFixed(0)} 20 20)"><path d="M20 3 L30 22 L22 19 L22 37 L18 37 L18 19 L10 22 Z" fill="#fff"/></g></svg>`, "dir-arrow"),
-        h("span", {}, `המסלול במרחק ${formatDistance(st.offRoute.distanceM)}, לכיוון החץ`));
+        h("span", {}, `המסלול במרחק ${formatDistance(st.offRoute.distanceM)} בקו אווירי, לכיוון החץ`));
       const src = ms.map.getSource("measure") as GeoJSONSource | undefined;
       src?.setData({ type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[f.lon, f.lat], st.offRoute.toPoint] } }] });
     } else {

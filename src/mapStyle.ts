@@ -228,7 +228,7 @@ export function trailLabelLayer(source: string, sourceLayer?: string): LayerSpec
   } as LayerSpecification;
 }
 
-function poiLayers(source: string): LayerSpecification[] {
+export function poiLayers(source: string): LayerSpecification[] {
   const minzoomExpr: Value[] = ["match", ["get", "kind"]];
   for (const k of POI_ORDER) minzoomExpr.push(k, POI_TYPES[k].minzoom);
   minzoomExpr.push(22);

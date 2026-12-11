@@ -28,6 +28,7 @@
     "workbox-window": "^7.4.1"
   },
   "devDependencies": {
+    "@maplibre/maplibre-gl-style-spec": "^27.2.0",
     "@playwright/test": "^1.65.2",
     "@types/geojson": "^7946.0.16",
     "@types/proj4": "^2.5.6",

@@ -45,6 +45,29 @@ test("marked trails: colours, names on the lines, Israel Trail, trail card", asy
   await mapIdle(page);
   await page.screenshot({ path: "e2e/screenshots/21-trails-moreh.png" });
 
+  // Points of interest, through the same layer builder (needs POIS_GEOJSON).
+  const poisSrc = process.env.POIS_GEOJSON ?? "";
+  if (poisSrc && existsSync(poisSrc)) {
+    const pois = readFileSync(poisSrc, "utf-8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
+      .filter((f) => { const [x, y] = f.geometry.coordinates; return x > 35.2 && x < 35.5 && y > 32.55 && y < 32.75; });
+    await page.evaluate(async (fc) => {
+      const style = await import(/* @vite-ignore */ "/saba-map/src/mapStyle.ts");
+      const m = (window as any).__map;
+      m.addSource("pois-test", { type: "geojson", data: fc });
+      for (const l of style.poiLayers("pois-test")) {
+        delete l["source-layer"];
+        m.addLayer(l);
+      }
+    }, { type: "FeatureCollection", features: pois });
+    await page.evaluate(() => (window as any).__map.jumpTo({ center: [35.392, 32.688], zoom: 15.5 }));
+    await mapIdle(page);
+    const n = await page.evaluate(() => (window as any).__map.queryRenderedFeatures({ layers: ["pois"] }).length);
+    expect(n).toBeGreaterThan(0);
+    await page.screenshot({ path: "e2e/screenshots/23-pois-tabor.png" });
+    await page.evaluate(() => (window as any).__map.jumpTo({ center: [35.36, 32.62], zoom: 13 }));
+    await mapIdle(page);
+  }
+
   // Colour names are written along the lines.
   const labels = await page.evaluate(() =>
     (window as any).__map.queryRenderedFeatures({ layers: ["trail-labels"] }).length);
