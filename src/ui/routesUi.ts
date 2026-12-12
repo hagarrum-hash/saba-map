@@ -7,6 +7,7 @@ import { deleteRoute, listRoutes, parseGpx, saveRoute, type Route } from "../rou
 import { loadSettings } from "../settings";
 import { button, h, ICONS, openScreen, svg, toast } from "./dom";
 import type { MapScreen } from "./mapScreen";
+import { planRouteScreen } from "./planUi";
 
 let navigating = false;
 export const isNavigating = () => navigating;
@@ -31,11 +32,14 @@ function showOnMap(ms: MapScreen, r: Route) {
 
 export async function openRoutes(ms: MapScreen): Promise<void> {
   const routes = await listRoutes();
-  const body: Node[] = [];
+  const body: Node[] = [
+    button(ICONS.howFar, "תכנן מסלול חדש", () => { screen.close(); planRouteScreen(ms); }, "btn btn-primary"),
+    h("p", { class: "note" }, "לוחצים על המקום שממנו יוצאים ועל המקום שאליו רוצים להגיע, והמפה מציעה מסלול בשבילים. עובד גם בלי אינטרנט."),
+  ];
   if (!routes.length) {
     body.push(
-      h("p", { class: "big" }, "עוד אין כאן מסלולים."),
-      h("p", {}, "בן משפחה יכול להוסיף מסלול: עזרה ← הגדרות למשפחה ← הוסף מסלול מקובץ."));
+      h("p", { class: "big" }, "עוד אין כאן מסלולים שמורים."),
+      h("p", {}, "אפשר לתכנן מסלול חדש. בן משפחה יכול גם להוסיף מסלול: עזרה ← הגדרות למשפחה ← הוסף מסלול מקובץ."));
   }
   const screen = openScreen("המסלולים שלי", body);
   for (const r of routes) {

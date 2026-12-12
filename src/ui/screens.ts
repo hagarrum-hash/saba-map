@@ -4,8 +4,8 @@ import { formatItm, formatWgs84 } from "../itm";
 import type { Locator } from "../location";
 import { loadSettings, saveSettings, type TextSize } from "../settings";
 import {
-  checkSpace, deleteAllData, downloadData, fetchManifest, loadInstalled, mb, requestPersist,
-  storageUse, totalBytes, type Manifest,
+  checkSpace, deleteAllData, downloadData, fetchManifest, loadInstalled, mb, missingBytes,
+  requestPersist, storageUse, type Manifest,
 } from "../storage/data";
 import { button, confirmDialog, h, ICONS, openScreen } from "./dom";
 
@@ -80,16 +80,19 @@ export function showDownload(manifest: Manifest | null, isUpdate = false): Promi
       return;
     }
 
-    const size = mb(totalBytes(manifest));
+    const need = missingBytes(manifest);
+    const size = mb(need);
     body.append(
       h("p", { class: "big" }, "כדי שהמפה תעבוד בשטח בלי אינטרנט, צריך להוריד אותה לטלפון פעם אחת."),
-      h("p", {}, `המפה של ${manifest.region.name} שוקלת ${size} מגה-בייט. מומלץ להוריד ב-WiFi.`));
+      h("p", {}, isUpdate
+        ? `העדכון שוקל ${size} מגה-בייט. מומלץ להוריד ב-WiFi.`
+        : `המפה של ${manifest.region.name} שוקלת ${size} מגה-בייט. מומלץ להוריד ב-WiFi.`));
     const start = button(ICONS.download, `הורד את המפה (${size} מגה-בייט)`, () => void go(), "btn btn-primary");
     foot.append(start);
     if (isUpdate) foot.append(button(ICONS.close, "סגור", () => { el.remove(); resolve(false); }, "btn"));
 
     async function go() {
-      const space = await checkSpace(totalBytes(manifest!));
+      const space = await checkSpace(need);
       if (!space.ok) {
         body.append(h("p", { class: "warn" },
           `אין מספיק מקום פנוי בטלפון. צריך ${size} מגה-בייט, ויש ${mb(space.freeBytes ?? 0)}. מחקו תמונות או אפליקציות ונסו שוב.`));

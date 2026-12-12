@@ -118,6 +118,10 @@ p { margin: 0.35em 0; }
   padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
   max-height: 75dvh; overflow-y: auto; box-shadow: 0 -6px 20px rgba(0,0,0,0.25);
 }
+.sheet-compact { max-height: 58dvh; padding-top: 8px; }
+.sheet-compact h2 { margin: 0.2em 0; }
+.sheet-compact .btn { margin-top: 6px; }
+.sheet-compact > .btn { width: 100%; }
 .card-title { display: flex; align-items: center; gap: 12px; }
 .card-title h2 { margin: 0; }
 .card-title .swatch { width: 64px; height: 32px; flex: none; }

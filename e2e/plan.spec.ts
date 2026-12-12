@@ -1,0 +1,72 @@
+// Point-to-point route planning on the real walking network (offline).
+import { expect, test, type Page } from "@playwright/test";
+
+const APP = "http://localhost:4173/saba-map/";
+
+async function mapIdle(page: Page) {
+  await page.waitForFunction(() => {
+    const m = (window as any).__map;
+    return !!m && m.loaded() && m.areTilesLoaded();
+  }, null, { timeout: 120_000 });
+}
+
+async function tapAt(page: Page, lon: number, lat: number) {
+  const p = await page.evaluate(([lon, lat]) => (window as any).__map.project([lon, lat]), [lon, lat]);
+  const box = (await page.locator("#map").boundingBox())!;
+  await page.mouse.click(box.x + p.x, box.y + p.y);
+}
+
+test("plan a route by tapping start and end, then go", async ({ page, context }) => {
+  await page.goto(APP);
+  await page.getByRole("button", { name: "הבנתי" }).click();
+  await page.getByRole("button", { name: /הורד את המפה/ }).click();
+  await page.getByRole("button", { name: "פתח את המפה" }).click({ timeout: 150_000 });
+  await mapIdle(page);
+  await page.evaluate(() => (window as any).__map.jumpTo({ center: [35.386, 32.6885], zoom: 14.3 }));
+  await mapIdle(page);
+
+  // Works without internet.
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "המסלולים שלי" }).click();
+  await page.getByRole("button", { name: "תכנן מסלול חדש" }).click();
+  await expect(page.getByText("לחצו על המקום שממנו יוצאים")).toBeVisible();
+  await page.waitForTimeout(800); // the map grows when the bottom buttons hide
+  await tapAt(page, 35.3830, 32.6895);
+  await expect(page.getByText("עכשיו לחצו על המקום שאליו רוצים להגיע")).toBeVisible();
+  await tapAt(page, 35.3920, 32.6870);
+  await expect(page.getByText(/אורך: [\d.]+ (ק״מ|מטר) לאורך המסלול/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/זמן משוער: בערך/)).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/60-planned-route.png" });
+
+  // Out and back doubles the length.
+  const one = await page.getByText(/אורך: /).textContent();
+  await page.getByRole("button", { name: "הלוך וחזור באותה דרך" }).click();
+  await expect(page.getByText(/\(הלוך וחזור\)/)).toBeVisible();
+  const two = await page.getByText(/אורך: /).textContent();
+  expect(one).not.toEqual(two);
+
+  await page.getByRole("button", { name: "שמור במסלולים שלי" }).click();
+  await expect(page.getByText("✓ נשמר")).toBeVisible();
+  await page.getByRole("button", { name: "צא לדרך" }).click();
+  await expect(page.locator(".nav-panel")).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/61-plan-navigate.png" });
+  await page.getByRole("button", { name: "סיים" }).click();
+  await context.setOffline(false);
+});
+
+test("a point far from any path is explained", async ({ page }) => {
+  await page.goto(APP);
+  await page.getByRole("button", { name: "הבנתי" }).click();
+  await page.getByRole("button", { name: /הורד את המפה/ }).click();
+  await page.getByRole("button", { name: "פתח את המפה" }).click({ timeout: 150_000 });
+  await mapIdle(page);
+  // The Mediterranean, far from any path.
+  await page.evaluate(() => (window as any).__map.jumpTo({ center: [34.55, 32.30], zoom: 12 }));
+  await mapIdle(page);
+  await page.getByRole("button", { name: "המסלולים שלי" }).click();
+  await page.getByRole("button", { name: "תכנן מסלול חדש" }).click();
+  await page.waitForTimeout(800);
+  await tapAt(page, 34.55, 32.30);
+  await tapAt(page, 34.56, 32.31);
+  await expect(page.getByText(/רחוקה מכל שביל או דרך במפה/)).toBeVisible({ timeout: 60_000 });
+});

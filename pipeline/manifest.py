@@ -17,6 +17,8 @@ ROLES = {
     "trails.pmtiles": "trails",
     "pois.pmtiles": "pois",
     "trails-index.json": "trails-index",
+    "routing.bin": "routing",
+    "places-index.json": "places",
 }
 
 
@@ -46,7 +48,8 @@ def main() -> int:
     files = []
     for name, role in ROLES.items():
         p = d / name
-        served = name + a.serve_suffix if name.endswith(".pmtiles") and a.serve_suffix else name
+        big = name.endswith((".pmtiles", ".bin"))
+        served = name + a.serve_suffix if big and a.serve_suffix else name
         if not p.exists() and (d / served).exists():
             p = d / served  # already renamed by an earlier run
         if not p.exists():

@@ -3,7 +3,7 @@
 import { NS, assetUrl } from "../config";
 import type { FromWorker, WorkerFile } from "./download.worker";
 
-export type Role = "basemap" | "trails" | "pois" | "trails-index";
+export type Role = "basemap" | "trails" | "pois" | "trails-index" | "routing" | "places";
 
 export interface ManifestFile {
   name: string;
@@ -40,6 +40,12 @@ export const mb = (bytes: number) => Math.max(1, Math.round(bytes / 1024 / 1024)
 
 export function totalBytes(m: Manifest): number {
   return m.files.reduce((s, f) => s + f.bytes, 0);
+}
+
+/** Bytes still to download for this manifest (files not yet on the phone). */
+export function missingBytes(m: Manifest): number {
+  const have = new Set((loadInstalled()?.files ?? []).map((f) => f.stored));
+  return m.files.filter((f) => !have.has(storedName(f))).reduce((s, f) => s + f.bytes, 0);
 }
 
 export function storedName(f: ManifestFile): string {
@@ -124,7 +130,9 @@ export function downloadData(
   onEvent: (e: DownloadEvent) => void,
 ): { done: Promise<void>; cancel: () => void } {
   const worker = new Worker(new URL("./download.worker.ts", import.meta.url), { type: "module" });
-  const files: WorkerFile[] = m.files.map((f) => ({
+  // Files already on the phone and checked (same content) are not downloaded again.
+  const have = new Set((loadInstalled()?.files ?? []).map((f) => f.stored));
+  const files: WorkerFile[] = m.files.filter((f) => !have.has(storedName(f))).map((f) => ({
     url: assetUrl(`data/${f.url ?? f.name}`) + `?v=${f.sha256.slice(0, 16)}`,
     stored: storedName(f),
     bytes: f.bytes,

@@ -46,6 +46,9 @@ python3 pipeline/pois.py "$WORK/israel.osm.pbf" "$WORK" --bbox="$BBOX"
 tippecanoe -o "$OUT/pois.pmtiles" -l pois -Z12 -z15 -r1 \
   --no-feature-limit --no-tile-size-limit --force "$WORK/pois.geojson"
 
+echo "== Walking network for route planning"
+python3 pipeline/graph.py "$WORK/israel.osm.pbf" "$OUT" --bbox="$BBOX"
+
 echo "== Manifest and sizes"
 python3 pipeline/manifest.py "$OUT" --version "$(date -u +%F)" --region "$REGION" \
   --bbox "$BBOX" --basemap-date "$BASEMAP_DATE" --osm-date "$OSM_DATE" | tee "$WORK/sizes.txt"

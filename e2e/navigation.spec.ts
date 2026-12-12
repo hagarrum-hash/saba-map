@@ -21,7 +21,7 @@ test("GPX import and simulated walk", async ({ page }) => {
   await page.getByRole("button", { name: "פתח את המפה" }).click({ timeout: 150_000 });
 
   await page.getByRole("button", { name: "המסלולים שלי" }).click();
-  await expect(page.getByText("עוד אין כאן מסלולים.")).toBeVisible();
+  await expect(page.getByText("עוד אין כאן מסלולים שמורים.")).toBeVisible();
   await page.getByRole("button", { name: "סגור" }).click();
 
   // Family settings: import the GPX file.

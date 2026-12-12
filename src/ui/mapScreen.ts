@@ -15,6 +15,7 @@ import { mountScaleBar } from "../scale";
 import { loadSettings } from "../settings";
 import type { Installed, Role } from "../storage/data";
 import { pathAlongLines } from "../trailPath";
+import { Router } from "../routing/router";
 import { button, closeSheet, h, ICONS, openSheet, svg, toast } from "./dom";
 import { openEmergency } from "./emergency";
 import { appReadyOffline } from "./screens";
@@ -42,6 +43,11 @@ export interface MapScreen {
   setRoute: (coords: LonLat[] | null) => void;
   /** Top panel used by navigation mode; null removes it. */
   setTopPanel: (el: HTMLElement | null) => void;
+  /** While set, a tap on the map goes here (route planning, adding a point). */
+  setClickHandler: (fn: ((p: LonLat) => void) | null) => void;
+  /** Route planner, when the walking network is on the phone. */
+  router: Router | null;
+  files: Map<Role, File>;
 }
 
 // MapLibre 6 loads its worker from a URL next to its module; after bundling it
@@ -317,10 +323,13 @@ export async function createMapScreen(
     return best;
   }
 
+  let clickHandler: ((p: LonLat) => void) | null = null;
   map.on("click", (ev) => {
-    if (howFar) onHowFarClick(ev);
+    if (clickHandler) clickHandler([ev.lngLat.lng, ev.lngLat.lat]);
+    else if (howFar) onHowFarClick(ev);
     else onTrailClick(ev);
   });
+  const routingFile = files.get("routing");
 
   return {
     map,
@@ -339,6 +348,12 @@ export async function createMapScreen(
       mainButtons.hidden = !!el;
       strip.hidden = !!el;
     },
+    setClickHandler: (fn) => {
+      clickHandler = fn;
+      mapEl.classList.toggle("crosshair", !!fn);
+    },
+    router: routingFile ? new Router(routingFile) : null,
+    files,
   };
 }
 

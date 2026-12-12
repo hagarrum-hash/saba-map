@@ -47,7 +47,7 @@ jobs:
 
       - name: Data cache key (one per month)
         id: key
-        run: echo "key=data-$(date -u +%Y-%m)-v2" >> "$GITHUB_OUTPUT"
+        run: echo "key=data-$(date -u +%Y-%m)-v3" >> "$GITHUB_OUTPUT"
 
       - name: Restore this month's data
         id: data
