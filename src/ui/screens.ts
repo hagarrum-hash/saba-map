@@ -9,6 +9,35 @@ import {
 } from "../storage/data";
 import { button, confirmDialog, h, ICONS, openScreen } from "./dom";
 
+/** True once the service worker is active, i.e. the app opens offline.
+ *  Waits up to `ms` for it. */
+export async function appReadyOffline(ms: number): Promise<boolean> {
+  if (import.meta.env.DEV) return true; // the dev server has no service worker
+  if (!("serviceWorker" in navigator)) return false;
+  const active = async () => !!(await navigator.serviceWorker.getRegistration())?.active;
+  if (await active()) return true;
+  if (ms <= 0) return false;
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    await retryInstall();
+    await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 15_000))]);
+    if (await active()) return true;
+  }
+  return false;
+}
+
+/** If installing the offline copy failed (the connection dropped), try again. */
+async function retryInstall(): Promise<void> {
+  const base = import.meta.env.BASE_URL;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) await navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
+    else if (!reg.installing && !reg.waiting && !reg.active) await reg.update();
+  } catch {
+    // offline: the next round tries again
+  }
+}
+
 /** Once only (8.10). */
 export function showFirstRun(): Promise<void> {
   return new Promise((resolve) => {
@@ -88,7 +117,16 @@ export function showDownload(manifest: Manifest | null, isUpdate = false): Promi
       foot.append(button(ICONS.close, "הפסק", () => dl.cancel(), "btn"));
       try {
         await dl.done;
-        body.replaceChildren(h("p", { class: "big ok" }, "✓ המפה שמורה בטלפון ועובדת בלי אינטרנט"));
+        // The app itself must also be ready offline before saying so.
+        if (!(await appReadyOffline(0))) {
+          status.textContent = "מכין את האפליקציה לעבודה בלי אינטרנט...";
+          note.textContent = "השאירו את המסך פתוח עוד רגע.";
+          fill.style.width = "100%";
+          await appReadyOffline(180_000);
+        }
+        body.replaceChildren(h("p", { class: "big ok" }, await appReadyOffline(0)
+          ? "✓ המפה שמורה בטלפון ועובדת בלי אינטרנט"
+          : "✓ המפה שמורה בטלפון. פתחו את האפליקציה פעם נוספת כשיש אינטרנט, כדי לסיים את ההכנה לעבודה בלי אינטרנט."));
         foot.replaceChildren(button(ICONS.map, "פתח את המפה", () => { el.remove(); resolve(true); }, "btn btn-primary"));
       } catch (err) {
         const msg = err instanceof Error && err.message === "corrupt"

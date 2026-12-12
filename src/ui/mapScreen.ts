@@ -17,6 +17,7 @@ import type { Installed, Role } from "../storage/data";
 import { pathAlongLines } from "../trailPath";
 import { button, closeSheet, h, ICONS, openSheet, svg, toast } from "./dom";
 import { openEmergency } from "./emergency";
+import { appReadyOffline } from "./screens";
 import { legendStrip, northArrowSvg, openLegend, poiIconSvg, trailSwatch } from "./legendScreen";
 
 export interface TrailRecord {
@@ -140,11 +141,11 @@ export async function createMapScreen(
     sessionStorage.setItem("saba-map:view", JSON.stringify({ c: [c.lng, c.lat], z: map.getZoom() }));
   });
 
-  if ("serviceWorker" in navigator) {
-    void navigator.serviceWorker.getRegistration().then((r) => {
-      if (!r?.active) offline.textContent = "✓ המפה שמורה בטלפון";
-    });
-  }
+  // "Works without internet" only once the app itself is cached too.
+  offline.textContent = "✓ המפה שמורה בטלפון";
+  void appReadyOffline(10 * 60_000).then((ok) => {
+    if (ok) offline.textContent = "✓ עובד בלי אינטרנט";
+  });
 
   const locator = new Locator();
   const me = new MeMarker(map);

@@ -6,6 +6,13 @@ const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), 
 const base = process.env.BASE_PATH ?? "/saba-map/";
 const version = `${pkg.version} (${new Date().toISOString().slice(0, 10)})`;
 
+// Unicode blocks of 256 code points, as MapLibre requests glyphs.
+const GLYPH_RANGES = [
+  0, 256, 512, 768, 1024, 1280, 1536, 1792, // Latin .. Hebrew, Arabic
+  8192, 8448, 8704, 9472, 9728, 11776, // punctuation, letterlike, arrows, shapes
+  64256, 64512, 64768, 65024, 65280, // Hebrew/Arabic presentation forms, halfwidth
+].map((s) => `${s}-${s + 255}`);
+
 export default defineConfig({
   base,
   define: { __APP_VERSION__: JSON.stringify(version) },
@@ -39,7 +46,13 @@ export default defineConfig({
       workbox: {
         // App code, fonts, glyphs and sprite are cached for offline use.
         // The big map files (data/**) are NOT: they live in OPFS (CLAUDE.md 7).
-        globPatterns: ["**/*.{js,mjs,css,html,svg,png,woff2,pbf,json,webmanifest}"],
+        // Only the glyph ranges Israel's labels use are precached (Latin,
+        // Greek, Cyrillic, Hebrew, Arabic, punctuation, symbols); the other
+        // ranges stay online. 512 files took minutes to install on Pages.
+        globPatterns: [
+          "**/*.{js,mjs,css,html,svg,png,woff2,json,webmanifest}",
+          `fonts/*/{${GLYPH_RANGES.join(",")}}.pbf`,
+        ],
         globIgnores: ["data/**"],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         navigateFallback: "index.html",

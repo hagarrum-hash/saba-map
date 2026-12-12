@@ -49,7 +49,8 @@ test("install, map in Hebrew, then works offline", async ({ page, context }) => 
   await shot(page, "05-map-tabor-z15");
 
   // Offline: the app shell comes from the service worker, the map from OPFS.
-  await page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration())?.active, null, { timeout: 60_000 });
+  // The badge turns to "works offline" only when the app itself is cached.
+  await expect(page.locator(".offline-badge")).toHaveText("✓ עובד בלי אינטרנט", { timeout: 180_000 });
   await context.setOffline(true);
   await page.reload();
   await mapIdle(page);
