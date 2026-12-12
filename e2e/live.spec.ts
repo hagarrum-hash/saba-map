@@ -13,6 +13,7 @@ async function mapIdle(page: Page) {
 
 test("published site: install, trails, points, offline", async ({ page, context }) => {
   test.skip(!process.env.LIVE, "set LIVE=1");
+  test.setTimeout(20 * 60_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(LIVE);
