@@ -7,6 +7,9 @@ export type Role = "basemap" | "trails" | "pois" | "trails-index";
 
 export interface ManifestFile {
   name: string;
+  /** Served file name when it differs from name (big files get ".zip" so the
+   *  host does not compress them and Range requests keep working). */
+  url?: string;
   role: Role;
   bytes: number;
   sha256: string;
@@ -122,7 +125,7 @@ export function downloadData(
 ): { done: Promise<void>; cancel: () => void } {
   const worker = new Worker(new URL("./download.worker.ts", import.meta.url), { type: "module" });
   const files: WorkerFile[] = m.files.map((f) => ({
-    url: assetUrl(`data/${f.name}`) + `?v=${f.sha256.slice(0, 16)}`,
+    url: assetUrl(`data/${f.url ?? f.name}`) + `?v=${f.sha256.slice(0, 16)}`,
     stored: storedName(f),
     bytes: f.bytes,
     sha256: f.sha256,

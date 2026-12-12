@@ -36,21 +36,33 @@ def main() -> int:
     ap.add_argument("--bbox", required=True)
     ap.add_argument("--basemap-date", required=True)
     ap.add_argument("--osm-date", required=True)
+    # GitHub Pages gzips application/octet-stream on the fly, which breaks
+    # resuming a download with Range requests (the ranges count compressed
+    # bytes). Files ending in .zip are served as they are, so the big files are
+    # published under name + this suffix. Checked on 12 Dec 2026.
+    ap.add_argument("--serve-suffix", default=".zip")
     a = ap.parse_args()
     d = Path(a.datadir)
     files = []
     for name, role in ROLES.items():
         p = d / name
+        served = name + a.serve_suffix if name.endswith(".pmtiles") and a.serve_suffix else name
+        if not p.exists() and (d / served).exists():
+            p = d / served  # already renamed by an earlier run
         if not p.exists():
             print(f"missing (skipped): {name}", file=sys.stderr)
             continue
-        files.append({
+        entry = {
             "name": name,
             "role": role,
             "bytes": p.stat().st_size,
             "sha256": sha256(p),
             "data_date": a.basemap_date if role == "basemap" else a.osm_date,
-        })
+        }
+        if served != name:
+            p.rename(d / served)
+            entry["url"] = served
+        files.append(entry)
     if not any(f["role"] == "basemap" for f in files):
         print("basemap.pmtiles is required", file=sys.stderr)
         return 1

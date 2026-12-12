@@ -77,20 +77,35 @@ async function downloadOne(
     offset = 0;
   }
   let failures = 0;
+  // Set when the server compresses on the fly: its byte ranges then count
+  // compressed bytes, which do not line up with the file, so this file can
+  // only be downloaded from the start.
+  let noRange = false;
   while (offset < f.bytes) {
     try {
+      if (noRange && offset > 0) {
+        access.truncate(0);
+        offset = 0;
+      }
       const headers: HeadersInit = offset > 0 ? { Range: `bytes=${offset}-` } : {};
       const res = await fetch(f.url, { headers, cache: "no-store" });
+      const encoding = res.headers.get("Content-Encoding");
       if (res.status === 200 && offset > 0) {
         // Server ignored the Range request: start this file again.
         access.truncate(0);
         offset = 0;
       } else if (res.status === 206) {
+        if (encoding && encoding !== "identity") {
+          await res.body?.cancel();
+          noRange = true;
+          continue;
+        }
         const start = Number(/bytes (\d+)-/.exec(res.headers.get("Content-Range") ?? "")?.[1]);
         if (start !== offset) throw new Error(`range mismatch ${start} != ${offset}`);
       } else if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
+      if (res.status === 200 && encoding && encoding !== "identity") noRange = true;
       if (!res.body) throw new Error("no body");
       const reader = res.body.getReader();
       let sinceFlush = 0;

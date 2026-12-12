@@ -47,7 +47,7 @@ jobs:
 
       - name: Data cache key (one per month)
         id: key
-        run: echo "key=data-$(date -u +%Y-%m)-v1" >> "$GITHUB_OUTPUT"
+        run: echo "key=data-$(date -u +%Y-%m)-v2" >> "$GITHUB_OUTPUT"
 
       - name: Restore this month's data
         id: data
@@ -61,7 +61,7 @@ jobs:
       - name: Is the map data already here?
         id: have
         run: |
-          if [ -f public/data/manifest.json ] && [ -f public/data/basemap.pmtiles ]; then
+          if [ -f public/data/manifest.json ] && ls public/data/basemap.pmtiles* >/dev/null 2>&1; then
             echo "data=true" >> "$GITHUB_OUTPUT"
           else
             echo "data=false" >> "$GITHUB_OUTPUT"
