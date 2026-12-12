@@ -48,6 +48,14 @@ export const TRAIL_CASING = "#FFFFFF";
 /** The route Grandpa chose (GPX): thick pink line under the trails. */
 export const MY_ROUTE = { hex: "#FF3EA5", labelHe: "המסלול שלי" };
 
+/** A point the family added for Grandpa ("הנקודות שלי"). */
+export const MY_POINT = {
+  hex: "#FFB300",
+  labelHe: "נקודה שלי",
+  sentenceHe: "נקודה שבני המשפחה הוסיפו בשבילך.",
+  svg: (size: number) => `<svg viewBox="0 0 32 32" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg"><path d="M16 2l4.2 9 9.8 1.1-7.3 6.6 2.1 9.7L16 23.5 7.2 28.4l2.1-9.7L2 12.1 11.8 11z" fill="#FFB300" stroke="#5D4037" stroke-width="2" stroke-linejoin="round"/></svg>`,
+};
+
 /** Grandpa's position. */
 export const ME = { hex: "#1E6FFF", accuracyFill: "rgba(30,111,255,0.15)", labelHe: "אתה כאן" };
 

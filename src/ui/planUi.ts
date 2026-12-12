@@ -101,9 +101,15 @@ export function showPlanned(
   closeSheet(); // first: the old card's close handler clears the route
   ms.setRoute(coords);
   const xs = coords.map((c) => c[0]), ys = coords.map((c) => c[1]);
-  const fit = (bottom: number) => ms.map.fitBounds(
-    [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]],
-    { padding: { top: 40, left: 40, right: 40, bottom: bottom + 30 }, maxZoom: 16, duration: 600 });
+  // Fit the route into the part of the map the card does not cover.
+  const fit = (sheetEl: HTMLElement) => {
+    const mapRect = ms.map.getContainer().getBoundingClientRect();
+    const covered = Math.max(0, mapRect.bottom - sheetEl.getBoundingClientRect().top);
+    const bottom = Math.min(covered + 20, Math.max(0, mapRect.height - 140));
+    ms.map.fitBounds(
+      [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]],
+      { padding: { top: 30, left: 30, right: 30, bottom }, maxZoom: 16, duration: 600 });
+  };
   const pace = loadSettings().paceKmh;
   const markedPct = Math.round((100 * (byClass[MARKED] ?? 0)) / Math.max(1, lengthM));
   const route: Route = {
@@ -138,5 +144,5 @@ export function showPlanned(
   ].filter(Boolean) as Node[], { onClose: () => ms.setRoute(null) });
   sheet.el.classList.add("sheet-compact");
   saveBtn.classList.add("btn-small");
-  requestAnimationFrame(() => fit(sheet.el.offsetHeight));
+  requestAnimationFrame(() => fit(sheet.el));
 }

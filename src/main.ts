@@ -8,6 +8,7 @@ import { h } from "./ui/dom";
 import { createMapScreen, type MapScreen } from "./ui/mapScreen";
 import { isNavigating, openRoutes, routesSection } from "./ui/routesUi";
 import { openFamilySettings, openHelp, showDownload, showFirstRun } from "./ui/screens";
+import { mountPointsLayer, pointsSection } from "./ui/pointsUi";
 
 async function start(): Promise<void> {
   const settings = loadSettings();
@@ -32,8 +33,16 @@ async function start(): Promise<void> {
       openHelp: () => openHelp(ms!.locator, () => openFamilySettings(ms!.locator, {
         onDataChanged: () => location.reload(),
         routesSection,
+        pointsSection: () => pointsSection(ms!, () => document.querySelectorAll(".screen").forEach((el) => el.remove())),
+        assistantSection: () => {
+          // Loaded on demand: the SDK is only needed by the assistant.
+          const holder = document.createElement("div");
+          void import("./ui/assistantUi").then((m) => holder.replaceChildren(m.assistantSection()));
+          return holder;
+        },
       })),
     });
+    mountPointsLayer(ms);
     (window as unknown as { __map: unknown }).__map = ms.map;
   };
   await open();

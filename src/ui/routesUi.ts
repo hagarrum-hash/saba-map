@@ -3,11 +3,13 @@ import type { GeoJSONSource } from "maplibre-gl";
 import { DEBUG } from "../config";
 import { estimateMinutes, formatDistance, formatDuration } from "../geo";
 import { NavTracker, walkPoints } from "../navTracker";
-import { deleteRoute, listRoutes, parseGpx, saveRoute, type Route } from "../routes";
+import { deleteRoute, listRoutes, parseGpx, parseGpxWaypoints, saveRoute, type Route } from "../routes";
+import { addPoint } from "../points";
 import { loadSettings } from "../settings";
 import { button, h, ICONS, openScreen, svg, toast } from "./dom";
 import type { MapScreen } from "./mapScreen";
 import { planRouteScreen } from "./planUi";
+import { getApiKey } from "../assistant/key";
 
 let navigating = false;
 export const isNavigating = () => navigating;
@@ -36,6 +38,14 @@ export async function openRoutes(ms: MapScreen): Promise<void> {
     button(ICONS.howFar, "תכנן מסלול חדש", () => { screen.close(); planRouteScreen(ms); }, "btn btn-primary"),
     h("p", { class: "note" }, "לוחצים על המקום שממנו יוצאים ועל המקום שאליו רוצים להגיע, והמפה מציעה מסלול בשבילים. עובד גם בלי אינטרנט."),
   ];
+  if (getApiKey()) {
+    body.push(
+      button(ICONS.sms, "בקש מסלול במילים", () => {
+        screen.close();
+        void import("./assistantUi").then((m) => m.openAssistant(ms));
+      }, "btn"),
+      h("p", { class: "note" }, "כותבים מה רוצים, והעוזר מציע מסלול. צריך אינטרנט."));
+  }
   if (!routes.length) {
     body.push(
       h("p", { class: "big" }, "עוד אין כאן מסלולים שמורים."),
@@ -68,13 +78,19 @@ export function routesSection(): HTMLElement {
   input.addEventListener("change", async () => {
     const file = input.files?.[0];
     if (!file) return;
+    const text = await file.text();
+    const done: string[] = [];
     try {
-      const r = parseGpx(await file.text(), file.name);
+      const r = parseGpx(text, file.name);
       await saveRoute(r);
-      status.textContent = `✓ המסלול "${r.name}" נשמר (${formatDistance(r.lengthM)}).`;
+      done.push(`✓ המסלול "${r.name}" נשמר (${formatDistance(r.lengthM)} לאורך המסלול).`);
     } catch {
-      status.textContent = "הקובץ לא נקרא. צריך קובץ GPX שיש בו מסלול או track.";
+      // no track: maybe only waypoints
     }
+    const wpts = parseGpxWaypoints(text);
+    for (const w of wpts) await addPoint(w);
+    if (wpts.length) done.push(`✓ נוספו ${wpts.length} נקודות ל"הנקודות שלי".`);
+    status.textContent = done.length ? done.join(" ") : "הקובץ לא נקרא. צריך קובץ GPX שיש בו מסלול או נקודות.";
     input.value = "";
     void render();
   });

@@ -167,7 +167,12 @@ export function openHelp(loc: Locator, openFamily: () => void): void {
   void loc;
 }
 
-export function openFamilySettings(loc: Locator, hooks: { onDataChanged: () => void; routesSection: () => HTMLElement }): void {
+export function openFamilySettings(loc: Locator, hooks: {
+  onDataChanged: () => void;
+  routesSection: () => HTMLElement;
+  pointsSection: () => HTMLElement;
+  assistantSection: () => HTMLElement;
+}): void {
   const s = loadSettings();
   const inst = loadInstalled();
 
@@ -255,6 +260,8 @@ export function openFamilySettings(loc: Locator, hooks: { onDataChanged: () => v
   const screen = openScreen("הגדרות למשפחה", [
     h("h2", {}, "המפה בטלפון"), dataInfo, updateBtn, deleteBtn,
     h("h2", {}, "המסלולים"), hooks.routesSection(),
+    h("h2", {}, "הנקודות שלי"), hooks.pointsSection(),
+    h("h2", {}, "עוזר מסלולים (Claude)"), hooks.assistantSection(),
     h("h2", {}, "איש קשר לחירום"),
     h("p", { class: "note" }, "נשמר רק בטלפון הזה. לא נשלח לשום מקום."),
     field("שם", name), field("מספר טלפון", phone),

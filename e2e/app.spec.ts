@@ -97,7 +97,7 @@ test("emergency screen: calls, coordinates and SMS", async ({ page }) => {
   await page.locator("#contact-name").fill("בן משפחה");
   await page.locator("#contact-phone").fill("050-0000000");
   await shot(page, "08-family-settings");
-  await page.getByRole("button", { name: "שמור" }).click();
+  await page.getByRole("button", { name: "שמור", exact: true }).click();
   await expect(page.getByText("✓ נשמר")).toBeVisible();
   await page.getByRole("dialog", { name: "הגדרות למשפחה" }).getByRole("button", { name: "סגור" }).click();
   await page.getByRole("dialog", { name: "עזרה" }).getByRole("button", { name: "סגור" }).click();

@@ -49,6 +49,9 @@ tippecanoe -o "$OUT/pois.pmtiles" -l pois -Z12 -z15 -r1 \
 echo "== Walking network for route planning"
 python3 pipeline/graph.py "$WORK/israel.osm.pbf" "$OUT" --bbox="$BBOX"
 
+echo "== Named places for search"
+python3 pipeline/places.py "$WORK/israel.osm.pbf" "$OUT" --bbox="$BBOX"
+
 echo "== Manifest and sizes"
 python3 pipeline/manifest.py "$OUT" --version "$(date -u +%F)" --region "$REGION" \
   --bbox "$BBOX" --basemap-date "$BASEMAP_DATE" --osm-date "$OSM_DATE" | tee "$WORK/sizes.txt"

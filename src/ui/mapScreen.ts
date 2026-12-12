@@ -223,6 +223,14 @@ export async function createMapScreen(
   }
 
   function onTrailClick(ev: MapMouseEvent) {
+    if (map.getLayer("my-points")) {
+      const r = 18;
+      const hit = map.queryRenderedFeatures([[ev.point.x - r, ev.point.y - r], [ev.point.x + r, ev.point.y + r]], { layers: ["my-points"] })[0];
+      if (hit) {
+        window.dispatchEvent(new CustomEvent("saba-point-click", { detail: hit.properties }));
+        return;
+      }
+    }
     const recs = trailsAt(ev.point);
     if (!recs.length) return;
     if (recs.length === 1) return showTrailCard(recs[0]);
@@ -357,7 +365,7 @@ export async function createMapScreen(
   };
 }
 
-function addSvgImage(map: MlMap, id: string, markup: string) {
+export function addSvgImage(map: MlMap, id: string, markup: string) {
   const img = new Image(64, 64);
   img.onload = () => {
     if (!map.hasImage(id)) map.addImage(id, img, { pixelRatio: 2 });

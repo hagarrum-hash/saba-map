@@ -120,6 +120,23 @@ export function confirmDialog(text: string, yes: string, no = "לא, חזור"):
   });
 }
 
+/** Big dialog asking for a short text (a point's name). Null if cancelled. */
+export function promptDialog(text: string, ok: string, initial = ""): Promise<string | null> {
+  return new Promise((resolve) => {
+    const input = h("input", { type: "text", value: initial, class: "prompt-input", "aria-label": text });
+    const done = (v: string | null) => { el.remove(); resolve(v); };
+    const el = h("div", { class: "modal", role: "dialog" },
+      h("div", { class: "modal-box" },
+        h("p", { class: "big" }, text),
+        h("label", { class: "field" }, input),
+        h("div", { class: "col" },
+          button(ICONS.check, ok, () => done(input.value.trim() || initial), "btn btn-primary"),
+          button(ICONS.close, "ביטול", () => done(null), "btn"))));
+    document.body.append(el);
+    input.focus();
+  });
+}
+
 /** Short message on top of the map. */
 export function toast(text: string, ms = 5000, cls = ""): void {
   const el = h("div", { class: `toast ${cls}`, role: "status" }, text);

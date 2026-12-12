@@ -13,6 +13,19 @@ export interface Route {
   created: number;
 }
 
+/** Waypoints (<wpt>) of a GPX file, for My points. */
+export function parseGpxWaypoints(text: string): { name: string; lon: number; lat: number }[] {
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) return [];
+  return gpx(doc).features
+    .filter((f) => f.geometry?.type === "Point")
+    .map((f, i) => {
+      const [lon, lat] = (f.geometry as { coordinates: number[] }).coordinates;
+      const name = typeof f.properties?.name === "string" && f.properties.name ? f.properties.name : `נקודה ${i + 1}`;
+      return { name, lon, lat };
+    });
+}
+
 /** Read a GPX file: the first track or route, joined into one line. */
 export function parseGpx(text: string, fallbackName: string): Omit<Route, "id" | "created"> {
   const doc = new DOMParser().parseFromString(text, "application/xml");
@@ -57,20 +70,25 @@ export function parseGpx(text: string, fallbackName: string): Omit<Route, "id" |
 const DB = `${NS}-db`;
 const STORE = "routes";
 
-function openDb(): Promise<IDBDatabase> {
+/** Version 2 added the "points" store (My points). */
+export function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: "id" });
+    const req = indexedDB.open(DB, 2);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "id" });
+      if (!db.objectStoreNames.contains("points")) db.createObjectStore("points", { keyPath: "id" });
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+export async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, store = STORE): Promise<T> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, mode);
-    const req = fn(t.objectStore(STORE));
+    const t = db.transaction(store, mode);
+    const req = fn(t.objectStore(store));
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });

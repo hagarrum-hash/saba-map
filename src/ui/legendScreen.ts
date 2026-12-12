@@ -1,6 +1,6 @@
 // Legend: built only from legend.ts, the same source as the map style.
 import {
-  INT_TRAIL, ME, MY_ROUTE, POI_ORDER, POI_TYPES, TRAIL_COLORS, TRAIL_COLOR_ORDER, UNMARKED,
+  INT_TRAIL, ME, MY_POINT, MY_ROUTE, POI_ORDER, POI_TYPES, TRAIL_COLORS, TRAIL_COLOR_ORDER, UNMARKED,
   type PoiKind, type TrailColorKey,
 } from "../legend";
 import { button, h, ICONS, openScreen, svg } from "./dom";
@@ -49,6 +49,7 @@ export function openLegend(): void {
     row(trailSwatch("unmarked"), UNMARKED.labelHe, "אפור מקווקו: שביל או דרך עפר לא מסומנים. בשטח אין סימון."),
     row(trailSwatch("route"), MY_ROUTE.labelHe, "קו ורוד עבה מתחת לשביל: המסלול שבחרתם."),
     row(me, ME.labelHe, "הנקודה הכחולה היא אתה. החץ מראה לאן אתה פונה. העיגול השקוף סביבה מראה כמה המיקום מדויק."),
+    row(svg(MY_POINT.svg(44), "swatch"), MY_POINT.labelHe, MY_POINT.sentenceHe),
     ...POI_ORDER.map((k) => row(svg(poiIconSvg(k, 44), "swatch"), POI_TYPES[k].labelHe, POI_TYPES[k].sentenceHe)),
     row(scale, "הסרגל למעלה", "אורך הקו הזה על המסך שווה למרחק שכתוב עליו, במציאות."),
     row(svg(northArrowSvg(), "swatch"), "החץ צ׳", "הצפון תמיד למעלה. המפה לא מסתובבת."),
