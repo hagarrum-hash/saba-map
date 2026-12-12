@@ -39,11 +39,11 @@ export interface AssistantDeps {
 }
 
 export interface ShownRoute {
-  coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[];
+  coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[]; outAndBack: boolean;
   title: string; explanation: string;
 }
 
-interface Planned { coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[] }
+interface Planned { coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[]; outAndBack: boolean }
 
 type Tool = Anthropic.Beta.Messages.BetaTool;
 const obj = (properties: Record<string, unknown>, required: string[]) =>
@@ -102,8 +102,9 @@ export const TOOLS: Tool[] = [
   },
 ];
 
-function systemPrompt(pace: number): string {
-  const now = new Date().toLocaleString("he-IL", { weekday: "long", hour: "2-digit", minute: "2-digit" });
+/** Fixed for a whole conversation (it is the cached prefix); the current
+ *  time goes into each of Grandpa's messages instead. */
+export function systemPrompt(pace: number): string {
   return `You are the route assistant inside "מפה", an offline hiking map used in Israel by an elderly man, Grandpa ("סבא"). He writes in Hebrew, sometimes briefly or with typos, sometimes by voice typing.
 
 Reply in simple, warm Hebrew, addressing him in masculine singular. Keep every reply short: two to four short sentences, no markdown, no lists.
@@ -111,14 +112,14 @@ Reply in simple, warm Hebrew, addressing him in masculine singular. Keep every r
 Your job is to understand the walk he wants and put it on the map:
 - Find places with search_places, my_points or trails_near. Never guess coordinates.
 - Plan with plan_route. Never state a distance or a time that did not come from plan_route.
-- When a route fits, call show_route once, then finish with one short sentence.
+- When a route fits, call show_route once. Put everything he must know in its explanation: where it starts, the length and time from plan_route, and any warning (low share of marked trails, a length different from what he asked, water and daylight). Then finish with one short sentence.
+- plan_route's walking time does not include climbing. If the route climbs a mountain or a steep slope, say it will take longer.
 - Prefer marked trails. If marked_trail_percent is under 50, say so plainly.
 - If he asks for a length (for example 5 ק״מ), aim within about 20%, for example an out-and-back to a spring or viewpoint. Make at most three plan_route attempts, then show the closest one and say how it differs.
 - If he names no place and no start, use get_my_location. If the request is still unclear, ask one short question instead of guessing.
 - His walking pace is ${pace} km/h on flat ground; plan_route already gives the time.
 - Safety: the map does not know closed areas (firing zones, reserve opening hours). For walks over three hours, or in the heat of the day, add one short reminder about water and returning before dark.
-
-Now: ${now}.`;
+- Each of his messages starts with the current day and time in brackets.`;
 }
 
 const norm = (s: string) => s.replace(/[֑-ׇ]/g, "").replace(/["'׳״`\-–]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
@@ -135,6 +136,8 @@ export class Assistant {
   private planned = new Map<string, Planned>();
   private counter = 0;
   private client: Anthropic | null = null;
+  private system: string | null = null;
+  private shownThisTurn = false;
 
   constructor(private deps: AssistantDeps, private onShow: (r: ShownRoute) => void) {}
 
@@ -213,12 +216,13 @@ export class Assistant {
           byClass = byClass.map((m) => m * 2);
         }
         const id = `r${++this.counter}`;
-        this.planned.set(id, { coords, lengthM, byClass, snapM: r.snapM });
+        this.planned.set(id, { coords, lengthM, byClass, snapM: r.snapM, outAndBack: !!input.out_and_back });
         return {
           route_id: id,
           length_km: Math.round(lengthM / 100) / 10,
           length_he: formatDistance(lengthM),
           walking_time_he: formatDuration(estimateMinutes(lengthM, 0, this.deps.paceKmh())),
+          walking_time_excludes_climb: true,
           marked_trail_percent: Math.round((100 * byClass[MARKED]) / Math.max(1, lengthM)),
           start_off_path_m: Math.round(r.snapM[0]),
           end_off_path_m: Math.round(r.snapM[r.snapM.length - 1]),
@@ -227,6 +231,7 @@ export class Assistant {
       case "show_route": {
         const p = this.planned.get(String(input.route_id));
         if (!p) return { error: "Unknown route_id. Call plan_route first." };
+        this.shownThisTurn = true;
         this.onShow({ ...p, title: String(input.title ?? "המסלול"), explanation: String(input.explanation ?? "") });
         return { shown: true };
       }
@@ -235,12 +240,20 @@ export class Assistant {
     }
   }
 
-  /** One message from Grandpa; resolves with Claude's final text. */
-  async send(text: string, progress: (step: string) => void): Promise<string> {
+  /** One message from Grandpa; resolves with Claude's final text and whether
+   *  a route was put on the map during this message. */
+  async send(text: string, progress: (step: string) => void): Promise<{ text: string; shown: boolean }> {
     const key = getApiKey();
     if (!key) throw new Error("no-key");
     this.client ??= makeClient(key);
-    this.messages.push({ role: "user", content: text });
+    this.system ??= systemPrompt(this.deps.paceKmh());
+    this.shownThisTurn = false;
+    const now = new Date().toLocaleString("he-IL", { weekday: "long", hour: "2-digit", minute: "2-digit" });
+    this.messages.push({ role: "user", content: `[${now}] ${text}` });
+    const done = (t: string) => ({
+      text: t || (this.shownThisTurn ? "המסלול על המפה." : "לא הצלחתי להציע מסלול. נסה לכתוב שם של מקום או לבקש אחרת."),
+      shown: this.shownThisTurn,
+    });
     for (let turn = 0; turn < 12; turn++) {
       progress(turn === 0 ? "חושב..." : "ממשיך לתכנן...");
       const response = await this.client.beta.messages.create({
@@ -249,7 +262,7 @@ export class Assistant {
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         output_config: { effort: "medium" },
-        system: systemPrompt(this.deps.paceKmh()),
+        system: this.system,
         tools: TOOLS,
         messages: this.messages,
       });
@@ -258,11 +271,11 @@ export class Assistant {
       const say = response.content
         .filter((b): b is Anthropic.Beta.Messages.BetaTextBlock => b.type === "text")
         .map((b) => b.text).join("\n").trim();
-      if (response.stop_reason === "refusal") return say || "סליחה, אני לא יכול לעזור בבקשה הזו.";
+      if (response.stop_reason === "refusal") return done(say || "סליחה, אני לא יכול לעזור בבקשה הזו.");
       if (response.stop_reason === "pause_turn") continue;
       const calls = response.content.filter(
         (b): b is Anthropic.Beta.Messages.BetaToolUseBlock => b.type === "tool_use");
-      if (response.stop_reason !== "tool_use" || !calls.length) return say || "המסלול על המפה.";
+      if (response.stop_reason !== "tool_use" || !calls.length) return done(say);
       const results: Anthropic.Beta.Messages.BetaToolResultBlockParam[] = [];
       for (const c of calls) {
         progress(c.name === "plan_route" ? "מתכנן מסלול בשבילים..." : c.name === "search_places" ? "מחפש את המקום במפה..." : "בודק...");
@@ -277,7 +290,29 @@ export class Assistant {
       }
       this.messages.push({ role: "user", content: results });
     }
-    return "לקח לי יותר מדי צעדים. נסה לבקש שוב, במילים אחרות.";
+    return done("לקח לי יותר מדי צעדים. נסה לבקש שוב, במילים אחרות.");
+  }
+}
+
+/** Family settings check: one small request with exactly the assistant's
+ *  settings (model, fallbacks, effort, tools). Resolves with "" when it works,
+ *  otherwise the API's own error text. */
+export async function testAssistantRequest(key: string): Promise<string> {
+  try {
+    const r = await makeClient(key).beta.messages.create({
+      model: MODEL,
+      max_tokens: 2000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium" },
+      system: systemPrompt(4),
+      tools: TOOLS,
+      messages: [{ role: "user", content: "בדיקה של המערכת. ענה במילה אחת: תקין" }],
+    });
+    return r.stop_reason === "refusal" ? "refusal" : "";
+  } catch (e) {
+    if (e instanceof Anthropic.APIError) return `${e.status ?? ""} ${e.message}`.trim();
+    throw e;
   }
 }
 

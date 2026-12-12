@@ -96,8 +96,8 @@ export function planRouteScreen(ms: MapScreen): void {
 /** Show a planned route on the map with its card (also used by the assistant). */
 export function showPlanned(
   ms: MapScreen, coords: LonLat[], lengthM: number, byClass: number[], snapM: number[],
-  opts: { title?: string; explanation?: string } = {},
-): void {
+  opts: { title?: string; explanation?: string; outAndBack?: boolean } = {},
+): HTMLElement {
   closeSheet(); // first: the old card's close handler clears the route
   ms.setRoute(coords);
   const xs = coords.map((c) => c[0]), ys = coords.map((c) => c[1]);
@@ -133,16 +133,18 @@ export function showPlanned(
       ? `רוב המסלול (${markedPct}%) על שבילים מסומנים.`
       : `רק ${markedPct}% על שבילים מסומנים.`}`),
     ...notes,
+    h("p", { class: "note" }, "הזמן לא כולל עליות. בעלייה ייקח יותר."),
     button(ICONS.go, "צא לדרך", () => { closeSheet(); void startNavigation(ms, route); }, "btn btn-primary"),
     h("div", { class: "row" },
-      button(ICONS.routes, "הלוך וחזור באותה דרך", () => {
+      opts.outAndBack ? null : button(ICONS.routes, "הלוך וחזור באותה דרך", () => {
         const back = [...coords].reverse();
         showPlanned(ms, [...coords, ...back.slice(1)], lengthM * 2, byClass.map((m) => m * 2), snapM,
-          { title: `${opts.title ?? "המסלול"} (הלוך וחזור)`, explanation: opts.explanation });
+          { title: `${opts.title ?? "המסלול"} (הלוך וחזור)`, explanation: opts.explanation, outAndBack: true });
       }, "btn btn-small"),
       saveBtn),
   ].filter(Boolean) as Node[], { onClose: () => ms.setRoute(null) });
   sheet.el.classList.add("sheet-compact");
   saveBtn.classList.add("btn-small");
   requestAnimationFrame(() => fit(sheet.el));
+  return sheet.el;
 }

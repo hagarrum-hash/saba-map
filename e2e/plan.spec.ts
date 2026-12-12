@@ -70,3 +70,25 @@ test("a point far from any path is explained", async ({ page }) => {
   await tapAt(page, 34.56, 32.31);
   await expect(page.getByText(/רחוקה מכל שביל או דרך במפה/)).toBeVisible({ timeout: 60_000 });
 });
+
+test("out and back: simulated walk reaches the end (?debug=1)", async ({ page }) => {
+  await page.goto(APP + "?debug=1");
+  await page.getByRole("button", { name: "הבנתי" }).click();
+  await page.getByRole("button", { name: /הורד את המפה/ }).click();
+  await page.getByRole("button", { name: "פתח את המפה" }).click({ timeout: 150_000 });
+  await mapIdle(page);
+  await page.evaluate(() => (window as any).__map.jumpTo({ center: [35.386, 32.6885], zoom: 14.3 }));
+  await mapIdle(page);
+  await page.getByRole("button", { name: "המסלולים שלי" }).click();
+  await page.getByRole("button", { name: "תכנן מסלול חדש" }).click();
+  await page.waitForTimeout(800);
+  await tapAt(page, 35.3830, 32.6895);
+  await tapAt(page, 35.3920, 32.6870);
+  await page.getByRole("button", { name: "הלוך וחזור באותה דרך" }).click();
+  await expect(page.getByText(/\(הלוך וחזור\)/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "הלוך וחזור באותה דרך" })).toHaveCount(0);
+  await page.getByRole("button", { name: "צא לדרך" }).click();
+  await page.getByRole("button", { name: "הליכה מדומה" }).click();
+  await expect(page.getByText("הגעת לסוף המסלול")).toBeVisible({ timeout: 120_000 });
+  await page.screenshot({ path: "e2e/screenshots/62-out-and-back-arrived.png" });
+});

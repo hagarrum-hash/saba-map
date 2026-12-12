@@ -163,6 +163,8 @@ p { margin: 0.35em 0; }
 .chat-claude { align-self: flex-end; background: #F1F8E9; border: 2px solid #2E7D32; border-radius: 14px; padding: 8px 12px; margin: 0; }
 .chat-input, .prompt-input { font: inherit; font-size: var(--fs); width: 100%; padding: 10px; border: 3px solid var(--line); border-radius: 12px; }
 
+.claude-note { background: #F1F8E9; border: 2px solid #2E7D32; border-radius: 12px; padding: 8px 12px; font-weight: 600; }
+
 /* Navigation panel */
 .nav-panel { background: #0B3D2E; color: #fff; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
 .nav-big { font-size: var(--fs-num); font-weight: 800; margin: 0; }

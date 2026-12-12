@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import type { LonLat } from "./geo";
+import { NavTracker, walkPoints } from "./navTracker";
+
+const outbound: LonLat[] = [[35.30, 32.60], [35.30, 32.61], [35.31, 32.61]];
+const outAndBack: LonLat[] = [...outbound, ...[...outbound].reverse().slice(1)];
+// A "lollipop": out along a stick, around a loop, back along the stick.
+const lollipop: LonLat[] = [
+  [35.30, 32.60], [35.30, 32.605], // stick
+  [35.305, 32.61], [35.30, 32.615], [35.295, 32.61], [35.30, 32.605], // loop
+  [35.30, 32.60], // back along the stick
+];
+
+function simulate(route: LonLat[]) {
+  const nav = new NavTracker(route);
+  const pts = walkPoints(route, 20);
+  let last = 0, minDrop = 0, arrivedAt = -1;
+  pts.forEach((p, i) => {
+    const s = nav.update({ lon: p[0], lat: p[1], accuracy: 8, time: i * 5000 });
+    minDrop = Math.min(minDrop, s.walkedM - last);
+    last = s.walkedM;
+    if (s.arrived && arrivedAt < 0) arrivedAt = i;
+  });
+  return { nav, pts, last, minDrop, arrivedAt };
+}
+
+describe("NavTracker on routes that come back the same way", () => {
+  it("out and back: walked keeps growing and the end is reached", () => {
+    const r = simulate(outAndBack);
+    expect(r.minDrop).toBeGreaterThan(-60);
+    expect(r.last).toBeGreaterThan(r.nav.totalM * 0.95);
+    expect(r.arrivedAt).toBeGreaterThan(r.pts.length * 0.9);
+  });
+  it("lollipop: walked keeps growing and the end is reached", () => {
+    const r = simulate(lollipop);
+    expect(r.minDrop).toBeGreaterThan(-60);
+    expect(r.last).toBeGreaterThan(r.nav.totalM * 0.95);
+    expect(r.arrivedAt).toBeGreaterThan(r.pts.length * 0.9);
+  });
+});

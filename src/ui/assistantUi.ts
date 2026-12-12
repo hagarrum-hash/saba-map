@@ -1,6 +1,6 @@
 // "בקש מסלול במילים": Grandpa writes (or voice-types) what he wants, and the
 // assistant puts a route on the map. Family settings hold the API key.
-import { Assistant, errorMessage, getApiKey, makeClient, MODEL, setApiKey, type Place, type TrailInfo } from "../assistant/agent";
+import { Assistant, errorMessage, getApiKey, setApiKey, testAssistantRequest, type Place, type TrailInfo } from "../assistant/agent";
 import { listPoints } from "../points";
 import { loadSettings } from "../settings";
 import { button, h, ICONS, openScreen } from "./dom";
@@ -25,7 +25,7 @@ function getAssistant(ms: MapScreen): Assistant {
     paceKmh: () => loadSettings().paceKmh,
   }, (r) => {
     document.querySelectorAll(".screen").forEach((el) => el.remove());
-    showPlanned(ms, r.coords, r.lengthM, r.byClass, r.snapM, { title: r.title, explanation: r.explanation });
+    showPlanned(ms, r.coords, r.lengthM, r.byClass, r.snapM, { title: r.title, explanation: r.explanation, outAndBack: r.outAndBack });
   });
   return assistant;
 }
@@ -57,7 +57,13 @@ export function openAssistant(ms: MapScreen): void {
     send.disabled = true;
     try {
       const answer = await a.send(text, (step) => { status.textContent = step; });
-      log.push({ who: "claude", text: answer });
+      log.push({ who: "claude", text: answer.text });
+      // The chat closed when the route went on the map: show the reply on the
+      // route card, so warnings reach Grandpa.
+      const card = document.querySelector(".sheet");
+      if (answer.shown && card) {
+        card.querySelector("h2")?.after(h("p", { class: "claude-note" }, answer.text));
+      }
     } catch (e) {
       log.push({ who: "claude", text: errorMessage(e) });
     } finally {
@@ -91,10 +97,10 @@ export function assistantSection(): HTMLElement {
   const test = button(ICONS.gps, "בדוק את המפתח", async () => {
     const k = getApiKey();
     if (!k) { status.textContent = "אין מפתח."; return; }
-    status.textContent = "בודק...";
+    status.textContent = "בודק (בקשה קטנה אחת, עולה סנטים בודדים)...";
     try {
-      await makeClient(k).models.retrieve(MODEL);
-      status.textContent = "✓ המפתח עובד.";
+      const problem = await testAssistantRequest(k);
+      status.textContent = problem ? `העוזר לא עובד. הודעת השגיאה: ${problem}` : "✓ המפתח עובד, והעוזר מוכן.";
     } catch (e) {
       status.textContent = errorMessage(e);
     }
@@ -105,7 +111,7 @@ export function assistantSection(): HTMLElement {
     status.textContent = "המפתח נמחק מהטלפון.";
   }, "btn btn-small");
   return h("div", { class: "col" },
-    h("p", { class: "note" }, "מפתח API של Anthropic מאפשר לסבא לבקש מסלול במילים. המפתח נשמר רק בטלפון הזה. כל בקשה עולה כסף לפי שימוש, לכן כדאי להגדיר תקרת הוצאה חודשית בחשבון (console.anthropic.com ← Billing ← Limits). כשסבא שואל, המיקום שלו נשלח ל-Anthropic כדי לתכנן את המסלול. אם הטלפון אובד, מחקו את המפתח בחשבון."),
+    h("p", { class: "note" }, "מפתח API של Anthropic מאפשר לסבא לבקש מסלול במילים. המפתח נשמר רק בטלפון הזה. כל בקשה עולה כסף לפי שימוש, לכן כדאי להגדיר תקרת הוצאה חודשית בחשבון (console.anthropic.com ← Billing ← Limits). כשסבא שואל, המיקום שלו נשלח ל-Anthropic כדי לתכנן את המסלול. אם הטלפון אובד, מחקו את המפתח בחשבון. שימו לב: אתרים אחרים שתפרסמו בעתיד תחת hagarrum-hash.github.io יוכלו לקרוא את המפתח מהטלפון, ולכן תקרת ההוצאה חשובה."),
     h("label", { class: "field" }, h("span", {}, "מפתח API"), key),
     save, test, remove, status);
 }

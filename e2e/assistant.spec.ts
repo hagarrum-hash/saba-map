@@ -62,6 +62,7 @@ test("My points: add by tapping the map, then plan a route to it", async ({ page
 
 test("route assistant: words in, route on the map (simulated Claude)", async ({ page }) => {
   const bodies: any[] = [];
+  const tests: any[] = [];
   const reply = (content: unknown[], stop: string) => ({
     id: `msg_${bodies.length}`, type: "message", role: "assistant", model: "claude-opus-5-5",
     content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 100, output_tokens: 20 },
@@ -77,6 +78,12 @@ test("route assistant: words in, route on the map (simulated Claude)", async ({ 
       return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ id: "claude-opus-5-5", type: "model", display_name: "Claude Opus 5.5", created_at: "2026-01-01T00:00:00Z" }) });
     }
     const body = req.postDataJSON();
+    const lastUser = JSON.stringify(body.messages.at(-1));
+    if (lastUser.includes("בדיקה של המערכת")) {
+      // The key check from family settings: same request shape, tiny reply.
+      tests.push(body);
+      return route.fulfill({ status: 200, headers: cors, body: JSON.stringify(reply([{ type: "text", text: "תקין" }], "end_turn")) });
+    }
     bodies.push(body);
     let msg;
     if (bodies.length === 1) {
@@ -97,7 +104,10 @@ test("route assistant: words in, route on the map (simulated Claude)", async ({ 
   await page.getByRole("button", { name: "שמור מפתח" }).click();
   await expect(page.getByText("✓ המפתח נשמר בטלפון.")).toBeVisible();
   await page.getByRole("button", { name: "בדוק את המפתח" }).click();
-  await expect(page.getByText("✓ המפתח עובד.")).toBeVisible();
+  await expect(page.getByText("✓ המפתח עובד, והעוזר מוכן.")).toBeVisible();
+  expect(tests[0].model).toBe("claude-opus-5-5");
+  expect(tests[0].fallbacks).toBe("default");
+  expect(tests[0].tools).toHaveLength(6);
   await page.getByRole("dialog", { name: "הגדרות למשפחה" }).getByRole("button", { name: "סגור" }).click();
   await page.getByRole("dialog", { name: "עזרה" }).getByRole("button", { name: "סגור" }).click();
 
@@ -114,7 +124,10 @@ test("route assistant: words in, route on the map (simulated Claude)", async ({ 
   expect(zoom).toBeGreaterThan(12); // the map moved to the route
   await page.screenshot({ path: "e2e/screenshots/81-assistant-route.png" });
 
+  // Claude's last reply is on the route card (it carries the warnings).
+  await expect(page.locator(".sheet").getByText("הנה המסלול על המפה. בהצלחה!")).toBeVisible();
   // What the app sent to the API.
+  expect(bodies[0].system).toBe(bodies[2].system); // fixed for the conversation (cache)
   expect(bodies[0].model).toBe("claude-opus-5-5");
   expect(bodies[0].fallbacks).toBe("default");
   expect(bodies[0].tools.map((t: any) => t.name)).toEqual(
