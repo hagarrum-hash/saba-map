@@ -136,6 +136,9 @@ async function downloadOne(
       access.flush();
       offset = access.getSize();
       failures++;
+      // Online, yet continuing keeps failing: the server may refuse ranged
+      // requests from here. Start this file again from the beginning.
+      if (offset > 0 && navigator.onLine && failures >= 3) noRange = true;
       post({
         type: "waiting",
         message: navigator.onLine

@@ -355,7 +355,7 @@ export function buildStyle(urls: StyleUrls): StyleSpecification {
   if (urls.elevation) {
     sources.elevation = {
       type: "raster-dem", url: urls.elevation, encoding: "terrarium", tileSize: 512,
-      attribution: "Mapterhorn",
+      attribution: "גובה: Mapterhorn (Copernicus GLO-30, ASTER GDEM)",
     };
   }
   if (urls.contours) {

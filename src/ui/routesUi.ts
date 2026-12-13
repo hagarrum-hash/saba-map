@@ -6,7 +6,7 @@ import { NavTracker, walkPoints } from "../navTracker";
 import { deleteRoute, listRoutes, parseGpx, parseGpxWaypoints, saveRoute, updateRoute, type Route } from "../routes";
 import { climbAhead, profileOf, type Profile } from "../elevation";
 import { profileChart } from "./profileChart";
-import { ensureNotifications, isNative, notify } from "../native";
+import { BackgroundGeolocation, ensureNotifications, isNative, notify } from "../native";
 import { addPoint } from "../points";
 import { loadSettings } from "../settings";
 import { button, h, ICONS, openScreen, svg, toast } from "./dom";
@@ -140,12 +140,15 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
   if (ms.heights) void profileOf(ms.heights, r.coords).then((p) => { prof = p; });
 
   // Web app: the screen stays on while navigating (5.1). Android app: the
-  // screen may turn off; positions keep coming and alerts are notifications.
-  const native = isNative();
-  if (native) await ensureNotifications().catch(() => false);
-  let lock = native ? null : await requestWakeLock();
+  // screen may turn off, but only once background tracking really started and
+  // alerts can reach Grandpa as notifications; otherwise keep it on.
+  const native = isNative() && !DEBUG;
+  const notifOk = native ? await ensureNotifications().catch(() => false) : false;
+  const bgOk = native ? await ms.locator.startBackground() : false;
+  const screenMayTurnOff = bgOk && notifOk;
+  let lock = screenMayTurnOff ? null : await requestWakeLock();
   const onVisible = async () => {
-    if (!native && document.visibilityState === "visible" && navigating && (!lock || lock.released)) lock = await requestWakeLock();
+    if (!screenMayTurnOff && document.visibilityState === "visible" && navigating && (!lock || lock.released)) lock = await requestWakeLock();
   };
   document.addEventListener("visibilitychange", onVisible);
 
@@ -155,8 +158,19 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
   const finishBtn = button(ICONS.stop, "סיים", () => finish(), "btn btn-finish");
   const panel = h("div", { class: "nav-panel" }, remaining, walked, alertBox, finishBtn);
   ms.setTopPanel(panel);
-  if (native) toast("אפשר לכבות את המסך. המפה תמשיך לעקוב, ותתריע ברטט אם יוצאים מהמסלול.", 8000);
+  if (screenMayTurnOff) toast("אפשר לכבות את המסך. המפה תמשיך לעקוב, ותתריע ברטט אם יוצאים מהמסלול.", 8000);
+  else if (bgOk && !notifOk) toast("ההתראות כבויות, ולכן המסך יישאר דולק. כדי לכבות אותו בניווט, אשרו התראות לאפליקציה בהגדרות הטלפון.", 10000, "toast-warn");
   else if (!lock) toast("שימו לב: המסך עלול לכבות. כדאי להגדיל את זמן כיבוי המסך בהגדרות הטלפון.", 8000, "toast-warn");
+
+  // Location refused during navigation: say so, with a way to fix it.
+  const onDenied = () => {
+    alertBox.hidden = false;
+    alertBox.replaceChildren(
+      h("strong", {}, "אין הרשאה למיקום"),
+      h("span", {}, "בלי מיקום הניווט לא עובד."),
+      button(ICONS.settings, "פתח הגדרות", () => void BackgroundGeolocation.openSettings(), "btn btn-small"));
+  };
+  window.addEventListener("saba-location-denied", onDenied);
 
   // Follow Grandpa, unless he moved the map himself in the last 20 s.
   let userMovedAt = 0;
@@ -182,7 +196,7 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
     }
     if (st.alertNow) {
       navigator.vibrate?.([400, 200, 400]);
-      if (native && document.visibilityState === "hidden") {
+      if (bgOk && document.visibilityState === "hidden") {
         void notify(st.arrived ? "הגעת לסוף המסלול" : "יצאת מהמסלול",
           st.arrived ? "כל הכבוד!" : `המסלול במרחק ${formatDistance(st.offRoute?.distanceM ?? 0)} בקו אווירי. פתח את המפה כדי לראות לאן.`).catch(() => undefined);
       }
@@ -208,7 +222,7 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
         i++;
       }, 250);
     }, "btn btn-small debug-walk"));
-  } else if (!(await ms.locator.startBackground())) {
+  } else if (!bgOk) {
     void ms.locator.start();
   }
   if (ms.locator.fix) update(ms.locator.fix);
@@ -219,6 +233,7 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
     if (simTimer) clearInterval(simTimer);
     ms.locator.endSimulation();
     void ms.locator.stopBackground();
+    window.removeEventListener("saba-location-denied", onDenied);
     ms.map.off("dragstart", onDrag);
     document.removeEventListener("visibilitychange", onVisible);
     void lock?.release().catch(() => undefined);
