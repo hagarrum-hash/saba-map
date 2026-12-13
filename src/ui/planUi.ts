@@ -29,7 +29,9 @@ async function offerNetworkDownload(): Promise<void> {
   if (await showDownload(m, true)) location.reload();
 }
 
-export function planRouteScreen(ms: MapScreen): void {
+/** Plan by tapping. With `to`, the end is already chosen (place search): only
+ *  the start is asked for. */
+export function planRouteScreen(ms: MapScreen, to?: { end: LonLat; name: string }): void {
   closeSheet();
   if (!ms.router) {
     void offerNetworkDownload();
@@ -37,7 +39,7 @@ export function planRouteScreen(ms: MapScreen): void {
   }
   void ms.router.load().catch(() => undefined); // start loading while Grandpa taps
   const points: LonLat[] = [];
-  const text = h("p", { class: "big" }, "לחצו על המקום שממנו יוצאים");
+  const text = h("p", { class: "big" }, to ? `מסלול אל ${to.name}: לחצו על המקום שממנו יוצאים` : "לחצו על המקום שממנו יוצאים");
   const fromMe = button(ICONS.whereAmI, "מהמקום שלי", () => {
     if (!ms.locator.fix) {
       toast("עדיין לא נמצא מיקום. לחצו על המקום במפה.", 5000, "toast-warn");
@@ -59,6 +61,7 @@ export function planRouteScreen(ms: MapScreen): void {
 
   function add(p: LonLat) {
     points.push(p);
+    if (to && points.length === 1) points.push(to.end);
     setMarkers(ms, points);
     if (points.length === 1) {
       text.textContent = "עכשיו לחצו על המקום שאליו רוצים להגיע";
@@ -85,14 +88,16 @@ export function planRouteScreen(ms: MapScreen): void {
       text.textContent = result.reason === "far"
         ? `${which} רחוקה מכל שביל או דרך במפה. לחצו על מקום קרוב יותר לשביל.`
         : "אין דרך שמחברת בין שתי הנקודות בשבילים שבמפה. בחרו נקודה אחרת.";
-      points.splice(result.index); // keep the points before the bad one
-      setMarkers(ms, points);
+      points.splice(to ? 0 : result.index); // keep the points before the bad one
+      setMarkers(ms, to ? [to.end] : points);
       ms.setClickHandler((p) => add(p));
       return;
     }
     end();
-    showPlanned(ms, result.coords, result.lengthM, result.byClass, result.snapM);
+    showPlanned(ms, result.coords, result.lengthM, result.byClass, result.snapM,
+      to ? { title: `מסלול אל ${to.name}` } : {});
   }
+  if (to) setMarkers(ms, [to.end]);
 }
 
 /** Show a planned route on the map with its card (also used by the assistant). */

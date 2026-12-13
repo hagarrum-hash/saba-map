@@ -35,11 +35,15 @@ from trails import RelationPass, haversine_m, resolve_ways
 
 # Cost classes: the router multiplies length by COST_FACTORS[class] (keep in
 # sync with src/routing/graph.ts).
-MARKED, PATH, MINOR, ROAD = 0, 1, 2, 3
+MARKED, PATH, MINOR, ROAD, BIG_ROAD = 0, 1, 2, 3, 4
 
 PATH_TYPES = {"path", "footway", "track", "bridleway", "steps"}
 MINOR_TYPES = {"unclassified", "residential", "service", "living_street", "pedestrian", "cycleway"}
 ROAD_TYPES = {"tertiary", "tertiary_link"}
+# Main roads are kept only so paths on both sides connect (crossings); their
+# high cost keeps routes from walking along them. Motorways and trunk roads
+# stay out.
+BIG_ROAD_TYPES = {"secondary", "secondary_link", "primary", "primary_link"}
 SKIP_SERVICE = {"parking_aisle", "driveway", "drive-through"}
 
 SIMPLIFY_M = 2.0  # drawn line may deviate this much; lengths use full detail
@@ -61,6 +65,8 @@ def way_class(tags, marked: bool) -> int | None:
         return MARKED if marked else MINOR
     if hw in ROAD_TYPES:
         return ROAD
+    if hw in BIG_ROAD_TYPES:
+        return BIG_ROAD
     return None
 
 

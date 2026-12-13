@@ -18,10 +18,22 @@ MAPTERHORN=https://download.mapterhorn.com/planet.pmtiles
 
 mkdir -p "$OUT" "$WORK"
 
+# Bump a version here when the way a file is built changes: the next
+# incremental build then rebuilds that file only.
+declare -A VERSION=([routing.bin]=2)
+
 # need FILE: true when FILE (or its served .zip copy) must be built.
 need() {
   [ "${INCREMENTAL:-0}" != 1 ] && return 0
+  local want="${VERSION[$1]:-1}" have
+  have=$(cat "$OUT/.versions/$1" 2>/dev/null || echo 1)
+  [ "$want" != "$have" ] && return 0
   [ ! -f "$OUT/$1" ] && [ ! -f "$OUT/$1.zip" ]
+}
+# built FILE: remember which version of FILE is in public/data.
+built() {
+  mkdir -p "$OUT/.versions"
+  echo "${VERSION[$1]:-1}" > "$OUT/.versions/$1"
 }
 
 if need basemap.pmtiles; then
@@ -75,6 +87,7 @@ if need routing.bin; then
   echo "== Walking network for route planning"
   rm -f "$OUT/routing.bin.zip"
   python3 pipeline/graph.py "$WORK/israel.osm.pbf" "$OUT" --bbox="$BBOX"
+  built routing.bin
 fi
 
 if need places-index.json; then

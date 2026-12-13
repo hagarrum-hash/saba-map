@@ -6,9 +6,10 @@
 // unmarked paths, and both win over roads.
 import type { LonLat } from "../geo";
 
-export const MARKED = 0, PATH = 1, MINOR = 2, ROAD = 3;
-/** Keep in sync with pipeline/graph.py (classes) - factors are app-side only. */
-export const COST_FACTORS = [1.0, 1.25, 1.5, 2.2];
+export const MARKED = 0, PATH = 1, MINOR = 2, ROAD = 3, BIG_ROAD = 4;
+/** Keep in sync with pipeline/graph.py (classes) - factors are app-side only.
+ *  Main roads (BIG_ROAD) are there to cross, not to walk along. */
+export const COST_FACTORS = [1.0, 1.25, 1.5, 2.2, 6.0];
 const MIN_FACTOR = 1.0;
 
 export interface Graph {
@@ -174,8 +175,14 @@ export interface Snap {
 }
 
 /** Nearest point on the network, within maxM metres. `allow` filters by the
- *  connected piece of the edge. */
+ *  connected piece of the edge. Main roads are used only when there is no
+ *  path or smaller road in reach: a tap near a road should not send Grandpa
+ *  along it. */
 export function snap(gr: Graph, p: LonLat, maxM = 600, allow?: (piece: number) => boolean): Snap | null {
+  return snapWith(gr, p, maxM, allow, true) ?? snapWith(gr, p, maxM, allow, false);
+}
+
+function snapWith(gr: Graph, p: LonLat, maxM: number, allow: ((piece: number) => boolean) | undefined, skipBig: boolean): Snap | null {
   const px = Math.round(p[0] * 1e6), py = Math.round(p[1] * 1e6);
   const kx = Math.cos((p[1] * Math.PI) / 180);
   const { x0, y0, cell, w, h, start, items } = gr.grid;
@@ -193,6 +200,7 @@ export function snap(gr: Graph, p: LonLat, maxM = 600, allow?: (piece: number) =
         if (seen.has(ei)) continue;
         seen.add(ei);
         if (allow && !allow(gr.comp[gr.a[ei]])) continue;
+        if (skipBig && gr.cls[ei] === BIG_ROAD) continue;
         const pts = edgePoints(gr, ei);
         for (let s = 0; s < pts.length - 1; s++) {
           const [ax, ay] = pts[s], [bx, by] = pts[s + 1];
@@ -223,7 +231,7 @@ export function snap(gr: Graph, p: LonLat, maxM = 600, allow?: (piece: number) =
 export interface Leg {
   coords: LonLat[];
   lengthM: number;
-  /** Metres per class: [marked, path, minor road, road]. */
+  /** Metres per class: [marked, path, minor road, road, main road]. */
   byClass: number[];
 }
 
@@ -268,7 +276,10 @@ export class Planner {
   private stamp: Uint32Array;
   private run = 0;
 
-  constructor(readonly gr: Graph) {
+  readonly gr: Graph;
+
+  constructor(gr: Graph) {
+    this.gr = gr;
     this.g = new Float64Array(gr.nodes);
     this.prevEdge = new Int32Array(gr.nodes);
     this.stamp = new Uint32Array(gr.nodes);
@@ -319,7 +330,7 @@ export class Planner {
 
   private build(s: Snap, t: Snap, end: number): Leg {
     const gr = this.gr;
-    const byClass = [0, 0, 0, 0];
+    const byClass = [0, 0, 0, 0, 0];
     const out: [number, number][] = [];
     const push = (pts: [number, number][]) => {
       for (const p of pts) {
@@ -401,7 +412,7 @@ export function planRoute(planner: Planner, points: LonLat[], maxSnapM = 600): R
     snaps.push(s);
   }
   const coords: LonLat[] = [];
-  const byClass = [0, 0, 0, 0];
+  const byClass = [0, 0, 0, 0, 0];
   let lengthM = 0;
   for (let i = 0; i < snaps.length - 1; i++) {
     const leg = planner.leg(snaps[i], snaps[i + 1]);

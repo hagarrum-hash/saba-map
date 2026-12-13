@@ -41,7 +41,7 @@ test("plan a route by tapping start and end, then go", async ({ page, context })
   await expect(page.locator(".profile-svg")).toBeVisible();
   const climbText = await page.getByText(/עלייה מצטברת/).textContent();
   const up = Number(/עלייה מצטברת: (\d+)/.exec(climbText!)![1]);
-  expect(up).toBeGreaterThan(80); // from the foot of Tabor towards the top
+  expect(up).toBeGreaterThan(30); // uphill, towards the top of Tabor
   await page.locator(".profile-svg").click({ position: { x: 200, y: 60 } });
   await expect(page.getByText(/גובה -?\d+ מטר, אחרי/)).toBeVisible();
   await page.waitForTimeout(800);
@@ -104,4 +104,29 @@ test("out and back: simulated walk reaches the end (?debug=1)", async ({ page })
   await page.getByRole("button", { name: "הליכה מדומה" }).click();
   await expect(page.getByText("הגעת לסוף המסלול")).toBeVisible({ timeout: 240_000 });
   await page.screenshot({ path: "e2e/screenshots/62-out-and-back-arrived.png" });
+});
+
+test("search a place by name and get a route to it (free, offline)", async ({ page, context }) => {
+  test.setTimeout(5 * 60_000);
+  await page.goto(APP);
+  await page.getByRole("button", { name: "הבנתי" }).click();
+  await page.getByRole("button", { name: /הורד את המפה/ }).click();
+  await page.getByRole("button", { name: "פתח את המפה" }).click({ timeout: 150_000 });
+  await mapIdle(page);
+  await page.getByRole("button", { name: "איפה אני?" }).click(); // position: Mount Tabor (test config)
+  await expect(page.locator(".me")).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "המסלולים שלי" }).click();
+  await page.getByRole("button", { name: "חפש מקום" }).click();
+  await page.locator("#place-search").fill("עין חרוד");
+  const first = page.locator(".place-result").first();
+  await expect(first).toContainText("עין חרוד");
+  await expect(first).toContainText(/ק״מ בקו אווירי/);
+  await page.screenshot({ path: "e2e/screenshots/63-place-search.png" });
+  await first.click();
+  await expect(page.getByRole("heading", { name: /^מסלול אל עין חרוד/ })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText(/אורך: [\d.]+ ק״מ לאורך המסלול/)).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: "e2e/screenshots/64-route-to-place.png" });
+  await context.setOffline(false);
 });

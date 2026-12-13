@@ -75,6 +75,7 @@ export function openScreen(
     el.remove();
     opts.onClose?.();
   };
+  document.querySelectorAll(".toast").forEach((t) => t.remove()); // a message must not cover the new screen
   const el = h("section", { class: `screen ${opts.cls ?? ""}`, role: "dialog", "aria-label": title },
     h("header", { class: "screen-head" }, h("h1", {}, title)),
     h("div", { class: "screen-body" }, ...body),

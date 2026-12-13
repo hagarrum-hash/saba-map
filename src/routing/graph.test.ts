@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { airDistanceM, lineLengthM, type LonLat } from "../geo";
-import { encodeGraph, MARKED, MINOR, parseGraph, PATH, planRoute, Planner, snap } from "./graph";
+import { BIG_ROAD, encodeGraph, MARKED, MINOR, parseGraph, PATH, planRoute, Planner, snap } from "./graph";
 
 // A small network near Mount Tabor (coordinates are only for scale):
 //
@@ -93,6 +93,23 @@ describe("routing graph", () => {
     const r = planRoute(p, [[35.381, 32.69], [35.452, 32.70]]);
     expect(r).toEqual({ ok: false, reason: "no-connection", index: 1 });
     expect(planRoute(p, [[35.381, 32.69], [35.6, 32.9]])).toEqual({ ok: false, reason: "far", index: 1 });
+  });
+});
+
+describe("main roads", () => {
+  it("a point is not snapped to a main road when a path is in reach", () => {
+    const nodes: LonLat[] = [[35.30, 32.600], [35.31, 32.600], [35.30, 32.602], [35.31, 32.602]];
+    const g = parseGraph(encodeGraph({ nodes, edges: [
+      { a: 0, b: 1, cls: BIG_ROAD }, // the road, 22 m from the point
+      { a: 2, b: 3, cls: PATH },     // a path, 200 m away
+    ] }));
+    const s = snap(g, [35.305, 32.6002])!;
+    expect(g.cls[s.edge]).toBe(PATH);
+  });
+  it("but a main road is used when nothing else is near", () => {
+    const nodes: LonLat[] = [[35.30, 32.600], [35.31, 32.600]];
+    const g = parseGraph(encodeGraph({ nodes, edges: [{ a: 0, b: 1, cls: BIG_ROAD }] }));
+    expect(snap(g, [35.305, 32.6002])).not.toBeNull();
   });
 });
 

@@ -12,6 +12,7 @@ import { loadSettings } from "../settings";
 import { button, h, ICONS, openScreen, svg, toast } from "./dom";
 import type { MapScreen } from "./mapScreen";
 import { planRouteScreen } from "./planUi";
+import { openPlaceSearch } from "./searchUi";
 import { getApiKey } from "../assistant/key";
 
 let navigating = false;
@@ -40,6 +41,8 @@ export async function openRoutes(ms: MapScreen): Promise<void> {
   const body: Node[] = [
     button(ICONS.howFar, "תכנן מסלול חדש", () => { screen.close(); planRouteScreen(ms); }, "btn btn-primary"),
     h("p", { class: "note" }, "לוחצים על המקום שממנו יוצאים ועל המקום שאליו רוצים להגיע, והמפה מציעה מסלול בשבילים. עובד גם בלי אינטרנט."),
+    button(ICONS.gps, "חפש מקום", () => { screen.close(); openPlaceSearch(ms); }, "btn btn-primary"),
+    h("p", { class: "note" }, "כותבים שם של מקום, ומקבלים מסלול אליו מהמקום שלך. עובד גם בלי אינטרנט."),
   ];
   if (getApiKey()) {
     body.push(

@@ -13,6 +13,7 @@ import type { MyPoint } from "../points";
 import { MARKED } from "../routing/graph";
 import type { Router } from "../routing/router";
 import { profileOf, type Heights } from "../elevation";
+import { searchPlaces, type Place } from "../placesSearch";
 
 export const MODEL = "claude-opus-5-5";
 export { getApiKey, setApiKey };
@@ -22,8 +23,7 @@ export function makeClient(key: string): Anthropic {
   return new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 2 });
 }
 
-/** [name, kind, lon, lat, name_en] from pipeline/places.py */
-export type Place = [string, string, number, number, string];
+export type { Place };
 
 export interface TrailInfo {
   id: number; name: string; color: string; is_int: number; length_km: number;
@@ -124,15 +124,6 @@ Your job is to understand the walk he wants and put it on the map:
 - Each of his messages starts with the current day and time in brackets.`;
 }
 
-const norm = (s: string) => s.replace(/[֑-ׇ]/g, "").replace(/["'׳״`\-–]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
-
-const KIND_HE: Record<string, string> = {
-  town: "עיר", village: "יישוב", locality: "מקום", peak: "פסגה", spring: "מעיין", cave: "מערה",
-  water: "מים", landform: "תוואי שטח", waterfall: "מפל", stream: "נחל", viewpoint: "תצפית",
-  camp: "חניון", attraction: "אתר", ruins: "עתיקות", reserve: "שמורה או גן", parking: "חניה",
-  drinking_water: "מי שתייה", my_point: "נקודה שלי",
-};
-
 export class Assistant {
   readonly messages: Anthropic.Beta.Messages.BetaMessageParam[] = [];
   private planned = new Map<string, Planned>();
@@ -151,29 +142,13 @@ export class Assistant {
   async runTool(name: string, input: Record<string, unknown>): Promise<unknown> {
     switch (name) {
       case "search_places": {
-        const q = norm(String(input.query ?? ""));
-        if (!q) return { matches: [] };
-        const words = q.split(" ");
         const me = input.around === "my_location" ? this.me() : null;
         const pts = (await this.deps.points()).map((p) => [p.name, "my_point", p.lon, p.lat, ""] as Place);
-        const scored: { p: Place; score: number; d: number }[] = [];
-        for (const p of [...pts, ...(await this.deps.places())]) {
-          const n = norm(p[0]), e = norm(p[4]);
-          let score = 0;
-          if (n === q || e === q) score = 4;
-          else if (n.startsWith(q) || e.startsWith(q)) score = 3;
-          else if (n.includes(q) || e.includes(q)) score = 2;
-          else if (words.every((w) => n.includes(w) || e.includes(w))) score = 1;
-          if (!score) continue;
-          if (p[1] === "my_point") score += 1;
-          scored.push({ p, score, d: me ? airDistanceM(me, [p[2], p[3]]) : 0 });
-        }
-        scored.sort((a, b) => b.score - a.score || a.d - b.d);
-        if (me) scored.sort((a, b) => (b.score >= 2 ? 1 : 0) - (a.score >= 2 ? 1 : 0) || a.d - b.d);
+        const found = searchPlaces([...pts, ...(await this.deps.places())], String(input.query ?? ""), me);
         return {
-          matches: scored.slice(0, 8).map(({ p, d }) => ({
-            name: p[0], kind: KIND_HE[p[1]] ?? p[1], lon: p[2], lat: p[3],
-            ...(me ? { km_from_grandpa: Math.round(d / 100) / 10 } : {}),
+          matches: found.map((m) => ({
+            name: m.name, kind: m.kindHe, lon: m.lon, lat: m.lat,
+            ...(m.distanceM !== null ? { km_from_grandpa: Math.round(m.distanceM / 100) / 10 } : {}),
           })),
         };
       }
