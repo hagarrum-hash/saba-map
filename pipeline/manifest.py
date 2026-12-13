@@ -19,6 +19,8 @@ ROLES = {
     "trails-index.json": "trails-index",
     "routing.bin": "routing",
     "places-index.json": "places",
+    "elevation.pmtiles": "elevation",
+    "contours.pmtiles": "contours",
 }
 
 
@@ -36,8 +38,8 @@ def main() -> int:
     ap.add_argument("--version", required=True)
     ap.add_argument("--region", required=True)
     ap.add_argument("--bbox", required=True)
-    ap.add_argument("--basemap-date", required=True)
-    ap.add_argument("--osm-date", required=True)
+    ap.add_argument("--basemap-date", default="")
+    ap.add_argument("--osm-date", default="")
     # GitHub Pages gzips application/octet-stream on the fly, which breaks
     # resuming a download with Range requests (the ranges count compressed
     # bytes). Files ending in .zip are served as they are, so the big files are
@@ -45,6 +47,11 @@ def main() -> int:
     ap.add_argument("--serve-suffix", default=".zip")
     a = ap.parse_args()
     d = Path(a.datadir)
+    # Dates of files that did not change come from the previous manifest.
+    old = {}
+    if (d / "manifest.json").exists():
+        old = {f["sha256"]: f.get("data_date", "") for f in json.loads((d / "manifest.json").read_text(encoding="utf-8"))["files"]}
+    today = a.version
     files = []
     for name, role in ROLES.items():
         p = d / name
@@ -55,12 +62,14 @@ def main() -> int:
         if not p.exists():
             print(f"missing (skipped): {name}", file=sys.stderr)
             continue
+        digest = sha256(p)
+        fresh = a.basemap_date if role == "basemap" else (today if role in ("elevation", "contours") else a.osm_date)
         entry = {
             "name": name,
             "role": role,
             "bytes": p.stat().st_size,
-            "sha256": sha256(p),
-            "data_date": a.basemap_date if role == "basemap" else a.osm_date,
+            "sha256": digest,
+            "data_date": old.get(digest) or fresh or today,
         }
         if served != name:
             p.rename(d / served)

@@ -16,6 +16,7 @@ import { loadSettings } from "../settings";
 import type { Installed, Role } from "../storage/data";
 import { pathAlongLines } from "../trailPath";
 import { Router } from "../routing/router";
+import { decodeTerrarium, Heights } from "../elevation";
 import { button, closeSheet, h, ICONS, openSheet, svg, toast } from "./dom";
 import { openEmergency } from "./emergency";
 import { appReadyOffline } from "./screens";
@@ -47,6 +48,8 @@ export interface MapScreen {
   setClickHandler: (fn: ((p: LonLat) => void) | null) => void;
   /** Route planner, when the walking network is on the phone. */
   router: Router | null;
+  /** Heights from the elevation tiles, when they are on the phone. */
+  heights: Heights | null;
   files: Map<Role, File>;
 }
 
@@ -77,6 +80,23 @@ export async function createMapScreen(
   const basemap = url("basemap")!;
   const trailsUrl = url("trails");
   const poisUrl = url("pois");
+  const contoursUrl = url("contours");
+  // The elevation file is read twice: hill shading (via the protocol) and
+  // heights for route profiles (directly).
+  const elevFile = files.get("elevation");
+  const elevPm = elevFile ? new PMTiles(new FileSource(elevFile)) : null;
+  if (elevPm) protocol.add(elevPm);
+  const elevationUrl = elevFile ? `pmtiles://${elevFile.name}` : undefined;
+  const heights = elevPm ? new Heights(async (z, x, y) => {
+    const r = await elevPm.getZxy(z, x, y);
+    if (!r) return null;
+    const bmp = await createImageBitmap(new Blob([r.data], { type: "image/webp" }),
+      { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(bmp, 0, 0);
+    return decodeTerrarium(ctx.getImageData(0, 0, bmp.width, bmp.height).data, bmp.width);
+  }) : null;
   const trails = new Map<number, TrailRecord>();
   const idx = files.get("trails-index");
   if (idx) for (const r of JSON.parse(await idx.text()) as TrailRecord[]) trails.set(r.id, r);
@@ -114,7 +134,7 @@ export async function createMapScreen(
   const pad = 0.3;
   const map = new MapLibreMap({
     container: mapEl,
-    style: buildStyle({ base: location.origin + import.meta.env.BASE_URL.replace(/\/$/, ""), basemap, trails: trailsUrl, pois: poisUrl }),
+    style: buildStyle({ base: location.origin + import.meta.env.BASE_URL.replace(/\/$/, ""), basemap, trails: trailsUrl, pois: poisUrl, elevation: elevationUrl, contours: contoursUrl }),
     bounds: [[w, s], [e, n]],
     maxBounds: [[w - pad, s - pad], [e + pad, n + pad]],
     minZoom: 6,
@@ -361,6 +381,7 @@ export async function createMapScreen(
       mapEl.classList.toggle("crosshair", !!fn);
     },
     router: routingFile ? new Router(routingFile) : null,
+    heights,
     files,
   };
 }

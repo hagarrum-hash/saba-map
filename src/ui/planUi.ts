@@ -11,6 +11,8 @@ import { button, closeSheet, h, ICONS, openSheet, toast } from "./dom";
 import type { MapScreen } from "./mapScreen";
 import { startNavigation } from "./routesUi";
 import { showDownload } from "./screens";
+import { profileOf } from "../elevation";
+import { profileChart } from "./profileChart";
 
 function setMarkers(ms: MapScreen, pts: LonLat[]) {
   const features: Feature[] = pts.map((p) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }));
@@ -121,19 +123,24 @@ export function showPlanned(
   if (snapM[0] > 50) notes.push(h("p", { class: "note" }, `נקודת היציאה נמצאת ${formatDistance(snapM[0])} בקו אווירי מהשביל הקרוב.`));
   if (snapM[snapM.length - 1] > 50) notes.push(h("p", { class: "note" }, `היעד נמצא ${formatDistance(snapM[snapM.length - 1])} בקו אווירי מהשביל הקרוב.`));
   const saveBtn = button(ICONS.check, "שמור במסלולים שלי", async () => {
-    await saveRoute({ name: route.name, coords, lengthM, ascentM: null });
+    await saveRoute({ name: route.name, coords, lengthM, ascentM: route.ascentM });
     saveBtn.disabled = true;
     saveBtn.querySelector(".label")!.textContent = "✓ נשמר";
   }, "btn");
+  const marked = markedPct >= 50
+    ? `רוב המסלול (${markedPct}%) על שבילים מסומנים.`
+    : `רק ${markedPct}% על שבילים מסומנים.`;
+  const timeLine = h("p", { class: "big" }, `זמן משוער: ${formatDuration(estimateMinutes(lengthM, 0, pace))}. ${marked}`);
+  const climbNote = h("p", { class: "note" }, ms.heights ? "מחשב עליות..." : "הזמן לא כולל עליות. בעלייה ייקח יותר.");
+  const chartHost = h("div", {});
   const sheet = openSheet([
     h("h2", {}, opts.title ?? "המסלול שתכננת"),
     opts.explanation ? h("p", {}, opts.explanation) : null,
     h("p", { class: "number" }, `אורך: ${formatDistance(lengthM)} לאורך המסלול`),
-    h("p", { class: "big" }, `זמן משוער: ${formatDuration(estimateMinutes(lengthM, 0, pace))}. ${markedPct >= 50
-      ? `רוב המסלול (${markedPct}%) על שבילים מסומנים.`
-      : `רק ${markedPct}% על שבילים מסומנים.`}`),
+    timeLine,
+    climbNote,
+    chartHost,
     ...notes,
-    h("p", { class: "note" }, "הזמן לא כולל עליות. בעלייה ייקח יותר."),
     button(ICONS.go, "צא לדרך", () => { closeSheet(); void startNavigation(ms, route); }, "btn btn-primary"),
     h("div", { class: "row" },
       opts.outAndBack ? null : button(ICONS.routes, "הלוך וחזור באותה דרך", () => {
@@ -146,5 +153,19 @@ export function showPlanned(
   sheet.el.classList.add("sheet-compact");
   saveBtn.classList.add("btn-small");
   requestAnimationFrame(() => fit(sheet.el));
+  // Climb and the elevation profile (CLAUDE.md 6.4, 8.6), when the data is here.
+  if (ms.heights) {
+    void profileOf(ms.heights, coords).then((p) => {
+      if (!p) {
+        climbNote.textContent = "אין נתוני גובה לאזור הזה. הזמן לא כולל עליות.";
+        return;
+      }
+      route.ascentM = p.up;
+      timeLine.textContent = `זמן משוער: ${formatDuration(estimateMinutes(lengthM, p.up, pace))}. ${marked}`;
+      climbNote.textContent = `עלייה מצטברת: ${p.up} מטר. ירידה מצטברת: ${p.down} מטר. הזמן כולל את העליות.`;
+      chartHost.replaceChildren(profileChart(p).el);
+      requestAnimationFrame(() => fit(sheet.el));
+    });
+  }
   return sheet.el;
 }

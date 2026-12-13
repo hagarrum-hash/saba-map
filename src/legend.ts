@@ -56,6 +56,25 @@ export const MY_POINT = {
   svg: (size: number) => `<svg viewBox="0 0 32 32" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg"><path d="M16 2l4.2 9 9.8 1.1-7.3 6.6 2.1 9.7L16 23.5 7.2 28.4l2.1-9.7L2 12.1 11.8 11z" fill="#FFB300" stroke="#5D4037" stroke-width="2" stroke-linejoin="round"/></svg>`,
 };
 
+/** Contour lines (קווי גובה) and hill shading (CLAUDE.md 6.4). */
+export const CONTOURS = {
+  hex: "#A1887F",
+  indexHex: "#795548",
+  labelHex: "#4E342E",
+  intervalM: 20,
+  labelHe: "קווי גובה",
+  sentenceHe: "קווים חומים דקים: כל קו מחבר מקומות באותו גובה, 20 מטר בין קו לקו. הקו העבה כל 100 מטר, והמספר עליו הוא הגובה. כשהקווים צפופים, השטח תלול.",
+};
+export const HILLSHADE = {
+  shadow: "#4A3F35",
+  highlight: "#FFFFFF",
+  accent: "#6D5D4D",
+  labelHe: "הצללת הרים",
+  sentenceHe: "צל אפור על המפה מראה הרים ועמקים, כאילו השמש מאירה מצפון-מערב.",
+};
+/** Line of the elevation profile chart (one series). */
+export const PROFILE = { hex: "#6D4C41" };
+
 /** Grandpa's position. */
 export const ME = { hex: "#1E6FFF", accuracyFill: "rgba(30,111,255,0.15)", labelHe: "אתה כאן" };
 

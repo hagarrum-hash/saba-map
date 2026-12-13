@@ -11,11 +11,13 @@ describe("map style", () => {
       basemap: "pmtiles://basemap.pmtiles",
       trails: "pmtiles://trails.pmtiles",
       pois: "pmtiles://pois.pmtiles",
+      elevation: "pmtiles://elevation.pmtiles",
+      contours: "pmtiles://contours.pmtiles",
     });
     const errors = validateStyleMin(style as never);
     expect(errors.map((e) => e.message)).toEqual([]);
     const ids = style.layers.map((l) => l.id);
-    for (const id of ["trail-casing", "trail-lane-1", "trail-int-blue", "trail-labels", "pois", "my-route", "measure-line"]) {
+    for (const id of ["trail-casing", "trail-lane-1", "trail-int-blue", "trail-labels", "pois", "my-route", "measure-line", "hillshade", "contours", "contour-labels"]) {
       expect(ids).toContain(id);
     }
     expect(new Set(ids).size).toBe(ids.length);

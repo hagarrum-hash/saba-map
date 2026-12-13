@@ -47,10 +47,11 @@ jobs:
 
       - name: Data cache key (one per month)
         id: key
-        run: echo "key=data-$(date -u +%Y-%m)-v4" >> "$GITHUB_OUTPUT"
+        run: echo "key=data-$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
 
+      # Pushes reuse this month's files; only missing files are built
+      # (INCREMENTAL=1), so phones download only what is new.
       - name: Restore this month's data
-        id: data
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.rebuild_data)
         uses: actions/cache/restore@v6
         with:
@@ -58,25 +59,25 @@ jobs:
           key: ${{ steps.key.outputs.key }}
           restore-keys: ${{ steps.key.outputs.key }}-
 
-      - name: Is the map data already here?
+      - name: Is every map file already here?
         id: have
         run: |
-          if [ -f public/data/manifest.json ] && ls public/data/basemap.pmtiles* >/dev/null 2>&1; then
-            echo "data=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "data=false" >> "$GITHUB_OUTPUT"
-          fi
+          complete=true
+          for f in basemap.pmtiles trails.pmtiles pois.pmtiles routing.bin elevation.pmtiles contours.pmtiles trails-index.json places-index.json; do
+            if [ ! -f "public/data/$f" ] && [ ! -f "public/data/$f.zip" ]; then complete=false; echo "missing: $f"; fi
+          done
+          echo "complete=$complete" >> "$GITHUB_OUTPUT"
 
       - name: Restore tippecanoe
         id: tippecanoe
-        if: steps.have.outputs.data != 'true'
+        if: steps.have.outputs.complete != 'true'
         uses: actions/cache@v6
         with:
           path: ~/tippecanoe-bin
           key: tippecanoe-${{ env.TIPPECANOE_VERSION }}
 
       - name: Build tippecanoe from source
-        if: steps.have.outputs.data != 'true' && steps.tippecanoe.outputs.cache-hit != 'true'
+        if: steps.have.outputs.complete != 'true' && steps.tippecanoe.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libsqlite3-dev zlib1g-dev
@@ -85,22 +86,24 @@ jobs:
           mkdir -p ~/tippecanoe-bin
           cp /tmp/tippecanoe/tippecanoe ~/tippecanoe-bin/
 
-      - name: Install pmtiles, tippecanoe and pyosmium
-        if: steps.have.outputs.data != 'true'
+      - name: Install pmtiles, tippecanoe and the Python tools
+        if: steps.have.outputs.complete != 'true'
         run: |
           curl -fsSL -o /tmp/pmtiles.tar.gz "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz"
           mkdir -p ~/bin && tar -xzf /tmp/pmtiles.tar.gz -C ~/bin pmtiles
           cp ~/tippecanoe-bin/tippecanoe ~/bin/
           echo "$HOME/bin" >> "$GITHUB_PATH"
           python -m pip install --upgrade pip
-          python -m pip install osmium
+          python -m pip install osmium numpy pillow scikit-image pmtiles
 
-      - name: Build map data
-        if: steps.have.outputs.data != 'true'
+      - name: Build the missing map files
+        if: steps.have.outputs.complete != 'true'
         run: bash pipeline/build.sh
+        env:
+          INCREMENTAL: "1"
 
       - name: Save this month's data
-        if: steps.have.outputs.data != 'true'
+        if: steps.have.outputs.complete != 'true'
         uses: actions/cache/save@v6
         with:
           path: public/data

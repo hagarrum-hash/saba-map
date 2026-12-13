@@ -23,6 +23,7 @@ function getAssistant(ms: MapScreen): Assistant {
     trails: ms.trails as unknown as Map<number, TrailInfo>,
     points: listPoints,
     paceKmh: () => loadSettings().paceKmh,
+    heights: ms.heights,
   }, (r) => {
     document.querySelectorAll(".screen").forEach((el) => el.remove());
     showPlanned(ms, r.coords, r.lengthM, r.byClass, r.snapM, { title: r.title, explanation: r.explanation, outAndBack: r.outAndBack });

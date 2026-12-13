@@ -36,6 +36,15 @@ test("plan a route by tapping start and end, then go", async ({ page, context })
   await tapAt(page, 35.3920, 32.6870);
   await expect(page.getByText(/אורך: [\d.]+ (ק״מ|מטר) לאורך המסלול/)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/זמן משוער: בערך/)).toBeVisible();
+  // Climb from the elevation data, the time includes it, and the graph is there.
+  await expect(page.getByText(/עלייה מצטברת: \d+ מטר\. ירידה מצטברת: \d+ מטר/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".profile-svg")).toBeVisible();
+  const climbText = await page.getByText(/עלייה מצטברת/).textContent();
+  const up = Number(/עלייה מצטברת: (\d+)/.exec(climbText!)![1]);
+  expect(up).toBeGreaterThan(80); // from the foot of Tabor towards the top
+  await page.locator(".profile-svg").click({ position: { x: 200, y: 60 } });
+  await expect(page.getByText(/גובה -?\d+ מטר, אחרי/)).toBeVisible();
+  await page.waitForTimeout(800);
   await page.screenshot({ path: "e2e/screenshots/60-planned-route.png" });
 
   // Out and back doubles the length.
@@ -72,6 +81,7 @@ test("a point far from any path is explained", async ({ page }) => {
 });
 
 test("out and back: simulated walk reaches the end (?debug=1)", async ({ page }) => {
+  test.setTimeout(6 * 60_000);
   await page.goto(APP + "?debug=1");
   await page.getByRole("button", { name: "הבנתי" }).click();
   await page.getByRole("button", { name: /הורד את המפה/ }).click();
@@ -88,7 +98,10 @@ test("out and back: simulated walk reaches the end (?debug=1)", async ({ page })
   await expect(page.getByText(/\(הלוך וחזור\)/)).toBeVisible();
   await expect(page.getByRole("button", { name: "הלוך וחזור באותה דרך" })).toHaveCount(0);
   await page.getByRole("button", { name: "צא לדרך" }).click();
+  // The test browser draws without a GPU; hill shading makes every frame slow
+  // enough to starve the simulated walk. This test is about navigation only.
+  await page.evaluate(() => (window as any).__map.setLayoutProperty("hillshade", "visibility", "none"));
   await page.getByRole("button", { name: "הליכה מדומה" }).click();
-  await expect(page.getByText("הגעת לסוף המסלול")).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("הגעת לסוף המסלול")).toBeVisible({ timeout: 240_000 });
   await page.screenshot({ path: "e2e/screenshots/62-out-and-back-arrived.png" });
 });

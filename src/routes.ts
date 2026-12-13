@@ -105,6 +105,10 @@ export async function saveRoute(r: Omit<Route, "id" | "created">): Promise<Route
   return route;
 }
 
+export async function updateRoute(r: Route): Promise<void> {
+  await tx("readwrite", (s) => s.put(r));
+}
+
 export async function deleteRoute(id: string): Promise<void> {
   await tx("readwrite", (s) => s.delete(id));
 }

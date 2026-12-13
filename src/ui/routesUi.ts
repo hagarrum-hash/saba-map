@@ -3,7 +3,9 @@ import type { GeoJSONSource } from "maplibre-gl";
 import { DEBUG } from "../config";
 import { estimateMinutes, formatDistance, formatDuration } from "../geo";
 import { NavTracker, walkPoints } from "../navTracker";
-import { deleteRoute, listRoutes, parseGpx, parseGpxWaypoints, saveRoute, type Route } from "../routes";
+import { deleteRoute, listRoutes, parseGpx, parseGpxWaypoints, saveRoute, updateRoute, type Route } from "../routes";
+import { climbAhead, profileOf, type Profile } from "../elevation";
+import { profileChart } from "./profileChart";
 import { addPoint } from "../points";
 import { loadSettings } from "../settings";
 import { button, h, ICONS, openScreen, svg, toast } from "./dom";
@@ -53,12 +55,26 @@ export async function openRoutes(ms: MapScreen): Promise<void> {
   }
   const screen = openScreen("המסלולים שלי", body);
   for (const r of routes) {
+    const facts = h("div", {}, ...routeFacts(r));
+    const chart = h("div", {});
     screen.el.querySelector(".screen-body")!.append(h("article", { class: "route-card" },
       h("h2", {}, r.name),
-      ...routeFacts(r),
+      facts, chart,
       h("div", { class: "row" },
         button(ICONS.map, "הראה במפה", () => { screen.close(); showOnMap(ms, r); }, "btn"),
         button(ICONS.go, "צא לדרך", () => { screen.close(); void startNavigation(ms, r); }, "btn btn-primary"))));
+    // Climb from the elevation data when the route (or its GPX) has none.
+    if (ms.heights) {
+      void profileOf(ms.heights, r.coords).then((p) => {
+        if (!p) return;
+        if (r.ascentM == null) {
+          r.ascentM = p.up;
+          void updateRoute(r);
+          facts.replaceChildren(...routeFacts(r));
+        }
+        chart.replaceChildren(profileChart(p).el);
+      });
+    }
   }
 }
 
@@ -118,6 +134,9 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
   });
   navigating = true;
   ms.setRoute(r.coords);
+  // Remaining time includes the climb still ahead (8.6), when heights exist.
+  let prof: Profile | null = null;
+  if (ms.heights) void profileOf(ms.heights, r.coords).then((p) => { prof = p; });
 
   // The screen stays on while navigating (5.1). Re-acquire when coming back.
   let lock = await requestWakeLock();
@@ -141,7 +160,7 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
 
   const update = (f: { lon: number; lat: number; accuracy: number; time: number }) => {
     const st = tracker.update(f);
-    const minutes = estimateMinutes(st.remainingM, 0, s.paceKmh);
+    const minutes = estimateMinutes(st.remainingM, prof ? climbAhead(prof, st.walkedM) : 0, s.paceKmh);
     remaining.textContent = st.arrived ? "הגעת לסוף המסלול" : `נשארו ${formatDistance(st.remainingM)} · ${formatDuration(minutes)}`;
     walked.textContent = `הלכת ${formatDistance(st.walkedM)}`;
     if (st.offRoute && !st.arrived) {

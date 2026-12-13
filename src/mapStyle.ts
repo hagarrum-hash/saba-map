@@ -6,7 +6,7 @@ import type {
   ExpressionSpecification, LayerSpecification, StyleSpecification,
 } from "maplibre-gl";
 import {
-  INT_TRAIL, LANE_WIDTH_STOPS, MY_ROUTE, POI_ORDER, POI_TYPES, TRAIL_CASING,
+  CONTOURS, HILLSHADE, INT_TRAIL, LANE_WIDTH_STOPS, MY_ROUTE, POI_ORDER, POI_TYPES, TRAIL_CASING,
   TRAIL_COLORS, TRAIL_COLOR_ORDER, UNMARKED,
 } from "./legend";
 
@@ -25,6 +25,8 @@ export interface StyleUrls {
   basemap: string;
   trails?: string;
   pois?: string;
+  elevation?: string;
+  contours?: string;
 }
 
 type Expr = ExpressionSpecification;
@@ -270,8 +272,36 @@ export function buildStyle(urls: StyleUrls): StyleSpecification {
   const base = basemapLayers("protomaps", namedFlavor("light"), { lang: "he" });
   const simple = simplifyBasemap(base);
   const firstSymbol = simple.findIndex((l) => l.type === "symbol");
-  const lines = simple.slice(0, firstSymbol);
+  let lines = simple.slice(0, firstSymbol);
   const labels = simple.slice(firstSymbol);
+  // Relief goes above land cover and water, below roads and paths (6.4).
+  const relief: LayerSpecification[] = [];
+  if (urls.elevation) {
+    relief.push({
+      id: "hillshade", type: "hillshade", source: "elevation",
+      paint: {
+        "hillshade-exaggeration": 0.4,
+        "hillshade-shadow-color": HILLSHADE.shadow,
+        "hillshade-highlight-color": HILLSHADE.highlight,
+        "hillshade-accent-color": HILLSHADE.accent,
+      },
+    } as LayerSpecification);
+  }
+  if (urls.contours) {
+    relief.push({
+      id: "contours", type: "line", source: "contours", "source-layer": "contours", minzoom: 11,
+      paint: {
+        "line-color": ["case", ["==", ["get", "idx"], 1], CONTOURS.indexHex, CONTOURS.hex],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 11, ["case", ["==", ["get", "idx"], 1], 0.8, 0.4],
+          15, ["case", ["==", ["get", "idx"], 1], 1.6, 0.8]],
+        "line-opacity": 0.8,
+      },
+    } as LayerSpecification);
+  }
+  if (relief.length) {
+    const at = lines.findIndex((l) => l.id.startsWith("roads_"));
+    lines = [...lines.slice(0, at), ...relief, ...lines.slice(at)];
+  }
 
   const sources: StyleSpecification["sources"] = {
     protomaps: { type: "vector", url: urls.basemap, attribution: "© OpenStreetMap contributors · Protomaps" },
@@ -321,6 +351,25 @@ export function buildStyle(urls: StyleUrls): StyleSpecification {
   if (urls.pois) {
     sources.pois = { type: "vector", url: urls.pois };
     top.push(...poiLayers("pois"));
+  }
+  if (urls.elevation) {
+    sources.elevation = {
+      type: "raster-dem", url: urls.elevation, encoding: "terrarium", tileSize: 512,
+      attribution: "Mapterhorn",
+    };
+  }
+  if (urls.contours) {
+    sources.contours = { type: "vector", url: urls.contours };
+    top.unshift({
+      id: "contour-labels", type: "symbol", source: "contours", "source-layer": "contours", minzoom: 14,
+      filter: ["==", ["get", "idx"], 1],
+      layout: {
+        "symbol-placement": "line", "symbol-spacing": 400,
+        "text-field": ["to-string", ["get", "ele"]],
+        "text-font": [FONT_REGULAR], "text-size": 15, "text-max-angle": 30,
+      },
+      paint: { "text-color": CONTOURS.labelHex, "text-halo-color": "#FFFFFF", "text-halo-width": 2 },
+    } as LayerSpecification);
   }
   return {
     version: 8,

@@ -1,6 +1,6 @@
 // Legend: built only from legend.ts, the same source as the map style.
 import {
-  INT_TRAIL, ME, MY_POINT, MY_ROUTE, POI_ORDER, POI_TYPES, TRAIL_COLORS, TRAIL_COLOR_ORDER, UNMARKED,
+  CONTOURS, HILLSHADE, INT_TRAIL, ME, MY_POINT, MY_ROUTE, POI_ORDER, POI_TYPES, TRAIL_COLORS, TRAIL_COLOR_ORDER, UNMARKED,
   type PoiKind, type TrailColorKey,
 } from "../legend";
 import { button, h, ICONS, openScreen, svg } from "./dom";
@@ -51,6 +51,8 @@ export function openLegend(): void {
     row(me, ME.labelHe, "הנקודה הכחולה היא אתה. החץ מראה לאן אתה פונה. העיגול השקוף סביבה מראה כמה המיקום מדויק."),
     row(svg(MY_POINT.svg(44), "swatch"), MY_POINT.labelHe, MY_POINT.sentenceHe),
     ...POI_ORDER.map((k) => row(svg(poiIconSvg(k, 44), "swatch"), POI_TYPES[k].labelHe, POI_TYPES[k].sentenceHe)),
+    row(svg(`<svg viewBox="0 0 64 32" width="64" height="32"><path d="M2 26 C 18 6, 46 6, 62 26" stroke="${CONTOURS.hex}" stroke-width="1.5" fill="none"/><path d="M10 26 C 22 14, 42 14, 54 26" stroke="${CONTOURS.indexHex}" stroke-width="3" fill="none"/></svg>`, "swatch"), CONTOURS.labelHe, CONTOURS.sentenceHe),
+    row(svg(`<svg viewBox="0 0 64 32" width="64" height="32"><defs><linearGradient id="hs" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="${HILLSHADE.shadow}" stop-opacity="0.6"/></linearGradient></defs><path d="M2 30 L32 4 L62 30 Z" fill="url(#hs)"/></svg>`, "swatch"), HILLSHADE.labelHe, HILLSHADE.sentenceHe),
     row(scale, "הסרגל למעלה", "אורך הקו הזה על המסך שווה למרחק שכתוב עליו, במציאות."),
     row(svg(northArrowSvg(), "swatch"), "החץ צ׳", "הצפון תמיד למעלה. המפה לא מסתובבת."),
   ], { cls: "screen-legend" });

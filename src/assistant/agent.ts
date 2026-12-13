@@ -12,6 +12,7 @@ import type { Locator } from "../location";
 import type { MyPoint } from "../points";
 import { MARKED } from "../routing/graph";
 import type { Router } from "../routing/router";
+import { profileOf, type Heights } from "../elevation";
 
 export const MODEL = "claude-opus-5-5";
 export { getApiKey, setApiKey };
@@ -36,6 +37,7 @@ export interface AssistantDeps {
   trails: Map<number, TrailInfo>;
   points: () => Promise<MyPoint[]>;
   paceKmh: () => number;
+  heights: Heights | null;
 }
 
 export interface ShownRoute {
@@ -113,7 +115,7 @@ Your job is to understand the walk he wants and put it on the map:
 - Find places with search_places, my_points or trails_near. Never guess coordinates.
 - Plan with plan_route. Never state a distance or a time that did not come from plan_route.
 - When a route fits, call show_route once. Put everything he must know in its explanation: where it starts, the length and time from plan_route, and any warning (low share of marked trails, a length different from what he asked, water and daylight). Then finish with one short sentence.
-- plan_route's walking time does not include climbing. If the route climbs a mountain or a steep slope, say it will take longer.
+- plan_route gives the climb (climb_m) and a walking time that includes it. If it says walking_time_excludes_climb, there is no height data: then say a climb will take longer.
 - Prefer marked trails. If marked_trail_percent is under 50, say so plainly.
 - If he asks for a length (for example 5 ק״מ), aim within about 20%, for example an out-and-back to a spring or viewpoint. Make at most three plan_route attempts, then show the closest one and say how it differs.
 - If he names no place and no start, use get_my_location. If the request is still unclear, ask one short question instead of guessing.
@@ -217,12 +219,15 @@ export class Assistant {
         }
         const id = `r${++this.counter}`;
         this.planned.set(id, { coords, lengthM, byClass, snapM: r.snapM, outAndBack: !!input.out_and_back });
+        const prof = this.deps.heights ? await profileOf(this.deps.heights, coords) : null;
         return {
           route_id: id,
           length_km: Math.round(lengthM / 100) / 10,
           length_he: formatDistance(lengthM),
-          walking_time_he: formatDuration(estimateMinutes(lengthM, 0, this.deps.paceKmh())),
-          walking_time_excludes_climb: true,
+          walking_time_he: formatDuration(estimateMinutes(lengthM, prof?.up ?? 0, this.deps.paceKmh())),
+          ...(prof
+            ? { climb_m: prof.up, descent_m: prof.down, lowest_m: prof.min, highest_m: prof.max, walking_time_includes_climb: true }
+            : { walking_time_excludes_climb: true }),
           marked_trail_percent: Math.round((100 * byClass[MARKED]) / Math.max(1, lengthM)),
           start_off_path_m: Math.round(r.snapM[0]),
           end_off_path_m: Math.round(r.snapM[r.snapM.length - 1]),
