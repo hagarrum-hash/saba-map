@@ -12,6 +12,14 @@ export function assetUrl(path: string): string {
   return new URL(BASE + path, location.href).href;
 }
 
+/** Where the map data is downloaded from. The Android app bundles only the
+ *  app itself and downloads the data from the published site. */
+export const DATA_BASE: string = import.meta.env.VITE_DATA_BASE || "";
+
+export function dataUrl(path: string): string {
+  return DATA_BASE ? new URL(path, DATA_BASE).href : assetUrl(path);
+}
+
 export const APP_VERSION = __APP_VERSION__;
 
 /** Location accuracy worse than this shows "המיקום לא מדויק כרגע" (8.2). */

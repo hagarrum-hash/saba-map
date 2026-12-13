@@ -1,0 +1,107 @@
+# Android app (stage 4): the same web app in a Capacitor shell, so navigation
+# keeps tracking with the screen off. Builds a signed APK and publishes it at
+#   https://github.com/<owner>/<repo>/releases/download/android/saba-map.apk
+# The signing key lives only in the repository secrets ANDROID_KEYSTORE_B64 and
+# ANDROID_KEYSTORE_PASSWORD (never in the code). Without them the APK is built
+# but not signed or published.
+name: build-apk
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "capacitor.config.ts"
+      - "native/**"
+      - "scripts/patch-android.mjs"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build the app for Android
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx vite build
+        env:
+          # Served from inside the app; map data comes from the published site.
+          BASE_PATH: /
+          VITE_DATA_BASE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+
+      - name: Create and adjust the Android project
+        run: |
+          npx cap add android
+          node scripts/patch-android.mjs
+          npx cap sync android
+
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Sign the APK
+        id: sign
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "::warning::No signing key in the repository secrets: the APK is not signed or published."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ks.p12"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/ks.p12" --ks-type PKCS12 --ks-pass env:KS_PASS \
+            --ks-key-alias saba --out saba-map.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --print-certs saba-map.apk | head -3
+          rm -f "$RUNNER_TEMP/ks.p12"
+          ls -la saba-map.apk
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the APK
+        if: steps.sign.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view android >/dev/null 2>&1; then
+            gh release create android --target main --title "מפה לאנדרואיד" \
+              --notes "אפליקציית האנדרואיד של 'מפה'. עוקבת אחרי המסלול גם כשהמסך כבוי. הוראות התקנה: HOW-TO-PUBLISH.md"
+          fi
+          gh release upload android saba-map.apk --clobber
+          echo "APK: https://github.com/${{ github.repository }}/releases/download/android/saba-map.apk" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the unsigned build for checking
+        if: steps.sign.outputs.signed != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: saba-map-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 7

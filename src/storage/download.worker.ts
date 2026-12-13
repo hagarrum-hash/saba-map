@@ -100,7 +100,10 @@ async function downloadOne(
           noRange = true;
           continue;
         }
-        const start = Number(/bytes (\d+)-/.exec(res.headers.get("Content-Range") ?? "")?.[1]);
+        // From another origin (the Android app) Content-Range is not readable;
+        // then the 206 status is all there is to go on.
+        const cr = res.headers.get("Content-Range");
+        const start = cr === null ? offset : Number(/bytes (\d+)-/.exec(cr)?.[1]);
         if (start !== offset) throw new Error(`range mismatch ${start} != ${offset}`);
       } else if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);

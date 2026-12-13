@@ -1,5 +1,6 @@
 // First-run, download, help and family-settings screens.
 import { APP_VERSION } from "../config";
+import { isNative } from "../native";
 import { formatItm, formatWgs84 } from "../itm";
 import type { Locator } from "../location";
 import { loadSettings, saveSettings, type TextSize } from "../settings";
@@ -13,6 +14,7 @@ import { button, confirmDialog, h, ICONS, openScreen } from "./dom";
  *  Waits up to `ms` for it. */
 export async function appReadyOffline(ms: number): Promise<boolean> {
   if (import.meta.env.DEV) return true; // the dev server has no service worker
+  if (isNative()) return true; // the Android app carries its own files
   if (!("serviceWorker" in navigator)) return false;
   const active = async () => !!(await navigator.serviceWorker.getRegistration())?.active;
   if (await active()) return true;

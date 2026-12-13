@@ -5,6 +5,7 @@ import { Marker, type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
 import { circle } from "@turf/circle";
 import { NS } from "./config";
 import { ME } from "./legend";
+import { BackgroundGeolocation, isNative } from "./native";
 
 export interface Fix {
   lon: number;
@@ -39,7 +40,7 @@ export class Locator {
   }
 
   get watching(): boolean {
-    return this.watchId !== null || this.simulated;
+    return this.watchId !== null || this.simulated || this.bgId !== null;
   }
 
   /** Direction Grandpa faces, degrees from north, or null if unknown. */
@@ -94,6 +95,48 @@ export class Locator {
   stop(): void {
     if (this.watchId !== null) navigator.geolocation.clearWatch(this.watchId);
     this.watchId = null;
+  }
+
+  private bgId: string | null = null;
+
+  /** Android app: location that keeps coming with the screen off, shown as a
+   *  notification while it runs (stage 4). Returns false in the web app. */
+  async startBackground(): Promise<boolean> {
+    if (!isNative()) return false;
+    if (this.bgId) return true;
+    const wasWatching = this.watchId !== null;
+    this.stop(); // one source of positions at a time
+    try {
+      this.bgId = await BackgroundGeolocation.addWatcher({
+        backgroundTitle: "מפה: ניווט פעיל",
+        backgroundMessage: "המפה ממשיכה לעקוב אחרי המסלול גם כשהמסך כבוי.",
+        requestPermissions: true,
+        stale: false,
+        distanceFilter: 3,
+      }, (loc, err) => {
+        if (err) {
+          if (err.code === "NOT_AUTHORIZED") window.dispatchEvent(new CustomEvent("saba-location-denied"));
+          return;
+        }
+        if (!loc) return;
+        this.push({
+          lon: loc.longitude, lat: loc.latitude, accuracy: loc.accuracy,
+          speed: loc.speed, gpsHeading: loc.bearing, time: loc.time ?? Date.now(),
+        });
+      });
+      return true;
+    } catch {
+      if (wasWatching) void this.start();
+      return false;
+    }
+  }
+
+  async stopBackground(): Promise<void> {
+    if (!this.bgId) return;
+    const id = this.bgId;
+    this.bgId = null;
+    await BackgroundGeolocation.removeWatcher({ id }).catch(() => undefined);
+    void this.start(); // back to the normal (screen-on) position
   }
 
   /** Debug mode: positions from a simulated walk instead of the GPS. */

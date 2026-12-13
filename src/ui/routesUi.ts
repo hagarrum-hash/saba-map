@@ -6,6 +6,7 @@ import { NavTracker, walkPoints } from "../navTracker";
 import { deleteRoute, listRoutes, parseGpx, parseGpxWaypoints, saveRoute, updateRoute, type Route } from "../routes";
 import { climbAhead, profileOf, type Profile } from "../elevation";
 import { profileChart } from "./profileChart";
+import { ensureNotifications, isNative, notify } from "../native";
 import { addPoint } from "../points";
 import { loadSettings } from "../settings";
 import { button, h, ICONS, openScreen, svg, toast } from "./dom";
@@ -138,10 +139,13 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
   let prof: Profile | null = null;
   if (ms.heights) void profileOf(ms.heights, r.coords).then((p) => { prof = p; });
 
-  // The screen stays on while navigating (5.1). Re-acquire when coming back.
-  let lock = await requestWakeLock();
+  // Web app: the screen stays on while navigating (5.1). Android app: the
+  // screen may turn off; positions keep coming and alerts are notifications.
+  const native = isNative();
+  if (native) await ensureNotifications().catch(() => false);
+  let lock = native ? null : await requestWakeLock();
   const onVisible = async () => {
-    if (document.visibilityState === "visible" && navigating && (!lock || lock.released)) lock = await requestWakeLock();
+    if (!native && document.visibilityState === "visible" && navigating && (!lock || lock.released)) lock = await requestWakeLock();
   };
   document.addEventListener("visibilitychange", onVisible);
 
@@ -151,7 +155,8 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
   const finishBtn = button(ICONS.stop, "סיים", () => finish(), "btn btn-finish");
   const panel = h("div", { class: "nav-panel" }, remaining, walked, alertBox, finishBtn);
   ms.setTopPanel(panel);
-  if (!lock) toast("שימו לב: המסך עלול לכבות. כדאי להגדיל את זמן כיבוי המסך בהגדרות הטלפון.", 8000, "toast-warn");
+  if (native) toast("אפשר לכבות את המסך. המפה תמשיך לעקוב, ותתריע ברטט אם יוצאים מהמסלול.", 8000);
+  else if (!lock) toast("שימו לב: המסך עלול לכבות. כדאי להגדיל את זמן כיבוי המסך בהגדרות הטלפון.", 8000, "toast-warn");
 
   // Follow Grandpa, unless he moved the map himself in the last 20 s.
   let userMovedAt = 0;
@@ -175,7 +180,13 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
       alertBox.hidden = true;
       (ms.map.getSource("measure") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: [] });
     }
-    if (st.alertNow) navigator.vibrate?.([400, 200, 400]);
+    if (st.alertNow) {
+      navigator.vibrate?.([400, 200, 400]);
+      if (native && document.visibilityState === "hidden") {
+        void notify(st.arrived ? "הגעת לסוף המסלול" : "יצאת מהמסלול",
+          st.arrived ? "כל הכבוד!" : `המסלול במרחק ${formatDistance(st.offRoute?.distanceM ?? 0)} בקו אווירי. פתח את המפה כדי לראות לאן.`).catch(() => undefined);
+      }
+    }
     if (st.arrived) panel.classList.add("arrived");
     if (Date.now() - userMovedAt > 20_000) ms.map.easeTo({ center: [f.lon, f.lat], zoom: Math.max(ms.map.getZoom(), 15), duration: 500 });
   };
@@ -197,7 +208,7 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
         i++;
       }, 250);
     }, "btn btn-small debug-walk"));
-  } else {
+  } else if (!(await ms.locator.startBackground())) {
     void ms.locator.start();
   }
   if (ms.locator.fix) update(ms.locator.fix);
@@ -207,6 +218,7 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
     off();
     if (simTimer) clearInterval(simTimer);
     ms.locator.endSimulation();
+    void ms.locator.stopBackground();
     ms.map.off("dragstart", onDrag);
     document.removeEventListener("visibilitychange", onVisible);
     void lock?.release().catch(() => undefined);

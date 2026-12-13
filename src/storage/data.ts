@@ -1,6 +1,6 @@
 // Map data on the phone: the manifest, what is installed, and OPFS access.
 // Big .pmtiles files live in OPFS, not in the service worker cache (CLAUDE.md 7).
-import { NS, assetUrl } from "../config";
+import { NS, dataUrl } from "../config";
 import type { FromWorker, WorkerFile } from "./download.worker";
 
 export type Role = "basemap" | "trails" | "pois" | "trails-index" | "routing" | "places" | "elevation" | "contours";
@@ -55,7 +55,7 @@ export function storedName(f: ManifestFile): string {
 /** The newest manifest from the server, or null when offline. */
 export async function fetchManifest(): Promise<Manifest | null> {
   try {
-    const res = await fetch(assetUrl("data/manifest.json"), { cache: "no-store" });
+    const res = await fetch(dataUrl("data/manifest.json"), { cache: "no-store" });
     if (!res.ok) return null;
     return (await res.json()) as Manifest;
   } catch {
@@ -133,7 +133,7 @@ export function downloadData(
   // Files already on the phone and checked (same content) are not downloaded again.
   const have = new Set((loadInstalled()?.files ?? []).map((f) => f.stored));
   const files: WorkerFile[] = m.files.filter((f) => !have.has(storedName(f))).map((f) => ({
-    url: assetUrl(`data/${f.url ?? f.name}`) + `?v=${f.sha256.slice(0, 16)}`,
+    url: dataUrl(`data/${f.url ?? f.name}`) + `?v=${f.sha256.slice(0, 16)}`,
     stored: storedName(f),
     bytes: f.bytes,
     sha256: f.sha256,

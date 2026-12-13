@@ -4,6 +4,7 @@ import "./styles.css";
 import { applyTextSize, loadSettings } from "./settings";
 import { fetchManifest, loadInstalled, openInstalled } from "./storage/data";
 import { setupUpdates } from "./swUpdate";
+import { isNative } from "./native";
 import { h } from "./ui/dom";
 import { createMapScreen, type MapScreen } from "./ui/mapScreen";
 import { isNavigating, openRoutes, routesSection } from "./ui/routesUi";
@@ -13,7 +14,8 @@ import { mountPointsLayer, pointsSection } from "./ui/pointsUi";
 async function start(): Promise<void> {
   const settings = loadSettings();
   applyTextSize(settings.textSize);
-  setupUpdates(isNavigating);
+  // The Android app is updated by installing a new APK; no service worker.
+  if (!isNative()) setupUpdates(isNavigating);
 
   if (!settings.firstRunDone) await showFirstRun();
 
