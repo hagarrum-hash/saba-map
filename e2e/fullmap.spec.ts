@@ -54,6 +54,20 @@ async function familySettings(page: Page) {
 const routeFeatures = (page: Page) =>
   page.evaluate(() => (window as any).__map.getSource("route").serialize().data.features.length);
 
+test("the map in full screen from the regular screen", async ({ page }) => {
+  await install(page);
+  await page.getByRole("button", { name: "מסך מלא" }).click();
+  for (const sel of [".main-buttons", ".legend-strip", ".zoom"]) await expect(page.locator(sel)).toBeHidden();
+  await expect(page.getByRole("button", { name: "מסך מלא" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "חירום" })).toBeVisible();
+  const bar = page.locator(".full-bar");
+  await expect(bar.getByRole("button", { name: "איפה אני?" })).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/94-main-full.png" });
+  await bar.getByRole("button", { name: "חזרה" }).click();
+  for (const sel of [".main-buttons", ".legend-strip", ".zoom"]) await expect(page.locator(sel)).toBeVisible();
+  await expect(page.locator(".full-bar")).toHaveCount(0);
+});
+
 test("full screen: only the map, a narrow bar, back to the card or the menu", async ({ page }) => {
   test.setTimeout(5 * 60_000);
   await planAtTabor(page);

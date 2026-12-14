@@ -126,7 +126,10 @@ export async function createMapScreen(
   const mapEl = h("div", { id: "map", class: "map" });
   const offline = h("div", { class: "offline-badge" }, "✓ עובד בלי אינטרנט");
   const accuracyWarn = h("div", { class: "accuracy-warn", hidden: true }, "המיקום לא מדויק כרגע");
+  // "מסך מלא": only the map, with a narrow bar ("איפה אני?", "חזרה").
+  const fullBtn = button(ICONS.map, "מסך מלא", () => openFullMap(), "btn btn-zoom btn-fullmap");
   const zoom = h("div", { class: "zoom" },
+    fullBtn,
     button(ICONS.plus, "קרוב", () => map.zoomIn(), "btn btn-zoom"),
     button(ICONS.minus, "רחוק", () => map.zoomOut(), "btn btn-zoom"));
   const bottomHost = h("div", { class: "bottom-host" });
@@ -376,6 +379,7 @@ export async function createMapScreen(
   const applyChrome = () => {
     mainButtons.hidden = strip.hidden = hasTopPanel || fullMap;
     zoom.hidden = fullMap && !zoomInFull;
+    fullBtn.hidden = hasTopPanel || fullMap;
   };
   const setTopPanel = (el: HTMLElement | null) => {
     topPanelHost.replaceChildren(...(el ? [el] : []));
@@ -387,6 +391,15 @@ export async function createMapScreen(
     if (!on) zoomInFull = false;
     applyChrome();
   };
+  function openFullMap() {
+    closeSheet();
+    setFullMap(true);
+    const end = () => { bottomHost.replaceChildren(); setFullMap(false); map.resize(); };
+    bottomHost.replaceChildren(h("div", { class: "full-bar" },
+      button(ICONS.whereAmI, "איפה אני?", () => void whereAmI(), "btn btn-small"),
+      button(ICONS.back, "חזרה", () => end(), "btn btn-small")));
+    map.resize(); // the map just grew
+  }
   const setClickHandler = (fn: ((p: LonLat) => void) | null) => {
     clickHandler = fn;
     mapEl.classList.toggle("crosshair", !!fn);
