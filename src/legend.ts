@@ -45,8 +45,10 @@ export const UNMARKED = { hex: "#6E6E6E", labelHe: "שביל לא מסומן" };
 /** White outline drawn under every marked trail, so it stands out. */
 export const TRAIL_CASING = "#FFFFFF";
 
-/** The route Grandpa chose (GPX): thick pink line under the trails. */
-export const MY_ROUTE = { hex: "#FF3EA5", labelHe: "המסלול שלי" };
+/** The route Grandpa chose: thick yellow line with a black outline, above the
+ *  trails. Yellow and black stay clear with red/green colour blindness, and
+ *  the outline keeps it apart from yellow-marked trails. */
+export const MY_ROUTE = { hex: "#FFE500", casing: "#000000", labelHe: "המסלול שלי" };
 
 /** A point the family added for Grandpa ("הנקודות שלי"). */
 export const MY_POINT = {

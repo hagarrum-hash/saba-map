@@ -14,7 +14,7 @@ export function trailSwatch(color: TrailColorKey | "int" | "unmarked" | "route")
   } else if (color === "unmarked") {
     body = line(UNMARKED.hex, 4, 'stroke-dasharray="9 6" stroke-linecap="butt"');
   } else if (color === "route") {
-    body = line(MY_ROUTE.hex, 14, 'opacity="0.8"');
+    body = line(MY_ROUTE.casing, 18) + line(MY_ROUTE.hex, 10);
   } else {
     body = line("#fff", 12) + line(TRAIL_COLORS[color].hex, 7);
   }
@@ -47,7 +47,7 @@ export function openLegend(): void {
     row(trailSwatch("other"), "קו חום: שביל מסומן בצבע אחר", "שביל מסומן שהצבע שלו לא ידוע למפה. בדקו את הסימון בשטח."),
     row(trailSwatch("int"), INT_TRAIL.labelHe, "סימון בשלושה צבעים: לבן, כחול וכתום."),
     row(trailSwatch("unmarked"), UNMARKED.labelHe, "אפור מקווקו: שביל או דרך עפר לא מסומנים. בשטח אין סימון."),
-    row(trailSwatch("route"), MY_ROUTE.labelHe, "קו ורוד עבה מתחת לשביל: המסלול שבחרתם."),
+    row(trailSwatch("route"), MY_ROUTE.labelHe, "קו צהוב עבה עם שוליים שחורים: המסלול שבחרתם."),
     row(me, ME.labelHe, "הנקודה הכחולה היא אתה. החץ מראה לאן אתה פונה. העיגול השקוף סביבה מראה כמה המיקום מדויק."),
     row(svg(MY_POINT.svg(44), "swatch"), MY_POINT.labelHe, MY_POINT.sentenceHe),
     ...POI_ORDER.map((k) => row(svg(poiIconSvg(k, 44), "swatch"), POI_TYPES[k].labelHe, POI_TYPES[k].sentenceHe)),

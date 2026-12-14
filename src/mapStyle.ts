@@ -308,7 +308,25 @@ export function buildStyle(urls: StyleUrls): StyleSpecification {
     route: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     measure: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
   };
-  const ours: LayerSpecification[] = [
+  const ours: LayerSpecification[] = [];
+  const top: LayerSpecification[] = [];
+  if (urls.trails) {
+    sources.trails = { type: "vector", url: urls.trails };
+    ours.push(...trailLineLayers("trails", "trails"));
+    top.push(trailLabelLayer("trails", "trails"));
+  }
+  // The route goes above the trails, wider than any of them (see MY_ROUTE).
+  ours.push(
+    {
+      id: "my-route-casing",
+      type: "line",
+      source: "route",
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": MY_ROUTE.casing,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 10, 14, 24, 17, 32],
+      },
+    },
     {
       id: "my-route",
       type: "line",
@@ -316,18 +334,9 @@ export function buildStyle(urls: StyleUrls): StyleSpecification {
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
         "line-color": MY_ROUTE.hex,
-        "line-opacity": 0.8,
-        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 6, 14, 14, 17, 22],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 5, 14, 16, 17, 22],
       },
     },
-  ];
-  const top: LayerSpecification[] = [];
-  if (urls.trails) {
-    sources.trails = { type: "vector", url: urls.trails };
-    ours.push(...trailLineLayers("trails", "trails"));
-    top.push(trailLabelLayer("trails", "trails"));
-  }
-  ours.push(
     {
       id: "measure-line",
       type: "line",

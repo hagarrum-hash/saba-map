@@ -23,6 +23,22 @@ describe("map style", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it("the route is yellow with a black outline, above the trails", () => {
+    const style = buildStyle({ base: "https://x/saba-map", basemap: "pmtiles://basemap.pmtiles", trails: "pmtiles://trails.pmtiles" });
+    const ids = style.layers.map((l) => l.id);
+    const casing = style.layers.find((l) => l.id === "my-route-casing") as any;
+    const route = style.layers.find((l) => l.id === "my-route") as any;
+    expect(casing).toBeDefined();
+    expect(ids.indexOf("my-route-casing")).toBeGreaterThan(ids.indexOf("trail-lane-1"));
+    expect(ids.indexOf("my-route")).toBeGreaterThan(ids.indexOf("my-route-casing"));
+    expect(route.paint["line-color"]).toBe("#FFE500");
+    expect(casing.paint["line-color"]).toBe("#000000");
+    // [interpolate, [linear], [zoom], z1, w1, 14, w14, ...]: the width at zoom 14.
+    const at14 = (e: any[]) => e[e.indexOf(14, 3) + 1] as number;
+    expect(at14(casing.paint["line-width"])).toBeGreaterThan(at14(route.paint["line-width"]));
+    expect(at14(route.paint["line-width"])).toBeGreaterThan(14);
+  });
+
   it("is valid with the basemap only", () => {
     const style = buildStyle({ base: "https://x/saba-map", basemap: "pmtiles://basemap.pmtiles" });
     expect(validateStyleMin(style as never).map((e) => e.message)).toEqual([]);
