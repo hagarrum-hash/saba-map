@@ -48,4 +48,17 @@ describe("NavTracker on routes that come back the same way", () => {
     expect(r.last).toBeGreaterThan(r.nav.totalM * 0.95);
     expect(r.arrivedAt).toBeGreaterThan(r.pts.length * 0.9);
   });
+  it("loop: a first fix a few metres toward the way back is the start, not the end", () => {
+    // 10 m north of the start: nearer the last leg (coming back south) than the first.
+    const nav = new NavTracker(loop);
+    const first = nav.update({ lon: 35.30, lat: 32.60009, accuracy: 8, time: 0 });
+    expect(first.arrived).toBe(false);
+    expect(first.walkedM).toBeLessThan(50);
+    // A detour later still warns, and the end is still ahead.
+    let s = first;
+    for (let t = 1; t <= 6; t++) s = nav.update({ lon: 35.3035, lat: 32.6014, accuracy: 8, time: t * 5000 });
+    expect(s.arrived).toBe(false);
+    expect(s.offRoute).not.toBeNull();
+  });
 });
+

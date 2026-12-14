@@ -163,11 +163,12 @@ export function showPlanned(
     chartHost,
     ...notes,
     button(ICONS.go, "צא לדרך", () => { closeSheet(); void startNavigation(ms, route); }, "btn btn-primary"),
+    // On its own line: three buttons in one row are too narrow for big text.
+    opts.waypoints && !opts.outAndBack && !opts.loop && opts.waypoints.length < MAX_POINTS
+      ? button(ICONS.plus, "הוסף עוד נקודה",
+        () => addPoints(ms, opts.waypoints!, { coords, lengthM, byClass, snapM }, opts), "btn")
+      : null,
     h("div", { class: "row" },
-      opts.waypoints && !opts.outAndBack && !opts.loop && opts.waypoints.length < MAX_POINTS
-        ? button(ICONS.plus, "הוסף עוד נקודה",
-          () => addPoints(ms, opts.waypoints!, { coords, lengthM, byClass, snapM }, opts), "btn btn-small")
-        : null,
       opts.outAndBack || opts.loop ? null : button(ICONS.routes, "הלוך וחזור באותה דרך", () => {
         const back = [...coords].reverse();
         showPlanned(ms, [...coords, ...back.slice(1)], lengthM * 2, byClass.map((m) => m * 2), snapM,
@@ -206,8 +207,13 @@ function addPoints(ms: MapScreen, start: LonLat[], first: Planned, orig: Planned
   const top = () => stack[stack.length - 1];
   const text = h("p", { class: "big" }, "לחצו על הנקודה הבאה");
   const soFar = h("p", { class: "note" }, "");
+  let busy = false; // a point is being planned: the buttons and the map wait
   const home = button(ICONS.routes, "חזור להתחלה", () => void extend(top().points[0], true), "btn btn-small");
-  const undo = button(ICONS.back, "בטל נקודה אחרונה", () => { stack.pop(); show(); }, "btn btn-small");
+  const undo = button(ICONS.back, "בטל נקודה אחרונה", () => {
+    if (busy) return;
+    stack.pop();
+    show();
+  }, "btn btn-small");
   const done = button(ICONS.check, "סיום", () => finish(), "btn btn-primary btn-small");
   const banner = h("div", { class: "howfar-banner plan-banner add-banner" }, text, soFar,
     h("div", { class: "row" }, home, undo, done));
@@ -225,12 +231,16 @@ function addPoints(ms: MapScreen, start: LonLat[], first: Planned, orig: Planned
   }
 
   async function extend(p: LonLat, closing: boolean) {
+    if (busy) return;
     const points = [...top().points, p];
-    if (points.length > MAX_POINTS) {
-      toast(`אפשר עד ${MAX_POINTS} נקודות. לחצו על "סיום" או "חזור להתחלה".`, 6000, "toast-warn");
+    // Closing the loop repeats the start, so it may go one past the limit.
+    if (!closing && points.length > MAX_POINTS) {
+      text.textContent = `אפשר עד ${MAX_POINTS} נקודות. לחצו על "סיום" או "חזור להתחלה".`;
       return;
     }
-    ms.setClickHandler(null);
+    busy = true;
+    home.disabled = undo.disabled = true;
+    ms.setClickHandler(() => undefined); // taps wait (and don't open trail cards)
     text.textContent = "מחשב מסלול...";
     let r;
     try {
@@ -238,6 +248,8 @@ function addPoints(ms: MapScreen, start: LonLat[], first: Planned, orig: Planned
     } catch {
       r = null;
     }
+    busy = false;
+    home.disabled = undo.disabled = false;
     if (!banner.isConnected) return; // ended meanwhile (a route link, navigation)
     if (!r || !r.ok) {
       text.textContent = !r ? "לא הצלחתי לטעון את מפת השבילים. נסו שוב."

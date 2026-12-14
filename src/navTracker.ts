@@ -50,11 +50,14 @@ export class NavTracker {
   private maxAlong = 0;
   private lastAlong: number | null = null;
   private arrived = false;
+  /** Ends where it starts (a loop, out and back): the start is also the end. */
+  private readonly closed: boolean;
 
   constructor(private coords: LonLat[], private opts: NavOptions = NAV_DEFAULTS) {
     this.cum = [0];
     for (let i = 1; i < coords.length; i++) this.cum.push(this.cum[i - 1] + airDistanceM(coords[i - 1], coords[i]));
     this.totalM = this.cum[this.cum.length - 1] ?? 0;
+    this.closed = coords.length > 1 && airDistanceM(coords[0], coords[coords.length - 1]) <= 2 * opts.arriveMeters;
   }
 
   /** Nearest point on the route among segments that overlap [from, to] metres
@@ -83,7 +86,13 @@ export class NavTracker {
 
   update(f: NavFix): NavState {
     const p: LonLat = [f.lon, f.lat];
-    const global = this.project(p, -Infinity, Infinity)!;
+    // On a route that ends where it starts, the first fix is near both ends;
+    // GPS jitter toward the way back must not count as the end (arrived, and
+    // no off-route alerts after it). Navigation starts at the start: look in
+    // the first half. Later fixes may still jump to a much nearer part.
+    const global = this.lastAlong === null && this.closed
+      ? this.project(p, 0, this.totalM / 2, 0)!
+      : this.project(p, -Infinity, Infinity)!;
     let proj = global;
     if (this.lastAlong !== null) {
       // Expect a little progress since the last fix.
