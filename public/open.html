@@ -6,8 +6,9 @@
 <meta name="robots" content="noindex">
 <title>מפה: פתיחת מסלול</title>
 <!--
-  TEST (spike): a link from Grandpa's Claude app comes here, and the button
-  opens the Android app "מפה" with the same details (sabamap://open?...).
+  Between Grandpa's Claude app and "מפה": Claude's link comes here
+  (?p=LAT,LON&p=...&back=1&km=6), and the button opens the Android app with
+  the same details (sabamap://open?...). The app plans the route itself.
   Self-contained: no fonts, scripts or images from elsewhere.
 -->
 <style>
@@ -15,9 +16,8 @@
   h1 { font-size: 34px; margin: 0 0 16px; }
   .go { display: block; text-align: center; background: #0B3D2E; color: #fff; text-decoration: none; font-size: 34px; font-weight: 700; padding: 28px 16px; border-radius: 16px; margin: 24px 0; }
   .go:focus { outline: 4px solid #000; outline-offset: 4px; }
+  .go[hidden] { display: none; }
   .help { background: #FFF4CC; border: 3px solid #8a6d00; border-radius: 12px; padding: 16px; }
-  .small { font-size: 16px; color: #333; margin-top: 32px; word-break: break-all; }
-  .small a { color: #0B3D2E; }
 </style>
 </head>
 <body>
@@ -25,32 +25,31 @@
 <div id="main">
   <p id="what">לחצו על הכפתור כדי לפתוח את המסלול באפליקציה "מפה".</p>
   <a class="go" id="go" href="#">פתח במפה</a>
-  <p class="help">אם לא קרה כלום: לחצו על שלוש הנקודות (⋮) למעלה, בחרו "פתח בכרום", ולחצו שוב על הכפתור.</p>
-</div>
-<div class="small">
-  <p>לבדיקה של המשפחה:</p>
-  <p id="params"></p>
-  <p><a id="direct" href="#">ניסיון שני: קישור ישיר</a></p>
-  <p id="ua"></p>
+  <p class="help" id="help">אם לא קרה כלום: לחצו על שלוש הנקודות (⋮) למעלה, בחרו "פתח בכרום", ולחצו שוב על הכפתור.</p>
 </div>
 <script>
   const search = location.search;
   const params = new URLSearchParams(search);
+  const points = params.getAll("p").length;
+  const back = (params.get("back") || "").startsWith("1");
   if (params.get("noapp") === "1") {
     document.getElementById("main").replaceChildren(Object.assign(document.createElement("p"), {
       textContent: "האפליקציה \"מפה\" לא מותקנת בטלפון הזה, או שהגרסה שלה ישנה. התקינו את הגרסה החדשה ונסו שוב.",
       className: "help",
     }));
+  } else if (!points) {
+    document.getElementById("what").textContent = "בקישור הזה אין מסלול. בקשו מ-Claude קישור חדש.";
+    document.getElementById("go").hidden = true;
+    document.getElementById("help").hidden = true;
   } else {
+    document.getElementById("what").textContent =
+      (points === 1 ? "מסלול אל נקודה אחת, מהמקום שלך" : `מסלול עם ${points} נקודות`) +
+      (back ? ", הלוך וחזור" : "") + ". לחצו על הכפתור כדי לפתוח אותו באפליקציה \"מפה\".";
     const fallback = location.origin + location.pathname + "?noapp=1";
     document.getElementById("go").href = "intent://open" + search +
       "#Intent;scheme=sabamap;package=io.github.hagarrumhash.sabamap;S.browser_fallback_url=" +
       encodeURIComponent(fallback) + ";end";
-    document.getElementById("direct").href = "sabamap://open" + search;
   }
-  document.getElementById("params").textContent =
-    [...params].map(([k, v]) => k + ": " + v).join(" · ") || "(בלי פרטים)";
-  document.getElementById("ua").textContent = navigator.userAgent;
 </script>
 </body>
 </html>
