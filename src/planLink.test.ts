@@ -66,3 +66,14 @@ describe("createDeduper", () => {
     expect(ok("a", 9000)).toBe(true);
   });
 });
+
+describe("the Claude project instructions", () => {
+  it("their worked example is a link the app accepts", async () => {
+    const { readFileSync } = await import("node:fs");
+    const txt = readFileSync(new URL("../docs/claude-project/instructions.txt", import.meta.url), "utf-8");
+    const links = txt.match(/https:\/\/hagarrum-hash\.github\.io\/saba-map\/open\.html\?p=3\S+/g) ?? [];
+    expect(links).toHaveLength(1);
+    const app = links[0].replace("https://hagarrum-hash.github.io/saba-map/open.html", "sabamap://open");
+    expect(parsePlanLink(app)).toEqual({ points: [[35.38995, 32.68661], [35.38056, 32.7]], back: true, km: 5 });
+  });
+});

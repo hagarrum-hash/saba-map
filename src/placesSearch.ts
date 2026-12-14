@@ -1,16 +1,12 @@
 // Search named places on the phone (places-index.json and My points). Used by
 // "חפש מקום" (free, offline) and by the route assistant's search_places tool.
 import { airDistanceM, type LonLat } from "./geo";
+import { KIND_HE } from "./placeKinds";
 
 /** [name, kind, lon, lat, name_en] from pipeline/places.py */
 export type Place = [string, string, number, number, string];
 
-export const KIND_HE: Record<string, string> = {
-  town: "עיר", village: "יישוב", locality: "מקום", peak: "פסגה", spring: "מעיין", cave: "מערה",
-  water: "מים", landform: "תוואי שטח", waterfall: "מפל", stream: "נחל", viewpoint: "תצפית",
-  camp: "חניון", attraction: "אתר", ruins: "עתיקות", reserve: "שמורה או גן", parking: "חניה",
-  drinking_water: "מי שתייה", my_point: "נקודה שלי",
-};
+export { KIND_HE };
 
 /** Hebrew without niqqud and punctuation, lower case, single spaces. */
 export function normalize(s: string): string {
