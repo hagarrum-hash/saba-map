@@ -2,7 +2,7 @@
 // open.html; its button sends sabamap://open?p=LAT,LON&...&back=1&km=6 to
 // Android, which opens this app. Claude only chose the points: the route is
 // planned here, on the app's own trail network, and shown with the usual card.
-import type { LonLat } from "./geo";
+import { closesLoop, type LonLat } from "./geo";
 import { isNative } from "./native";
 import { createDeduper, createLaunchMemory, linkExplanation, linkTitle, nameAt, parsePlanLink } from "./planLink";
 import type { Place } from "./placesSearch";
@@ -126,6 +126,8 @@ export async function handleLink(ms: MapScreen, url: string): Promise<boolean> {
       title: linkTitle(names, link.back),
       explanation: linkExplanation(names, lengthM, link.km),
       outAndBack: link.back,
+      waypoints: link.back ? undefined : points,
+      loop: closesLoop(points),
     });
   } catch (e) {
     console.warn("route link", e);

@@ -72,6 +72,7 @@ async function routeTo(ms: MapScreen, m: Match): Promise<void> {
     if (r.reason !== "far" || r.index === 0) planRouteScreen(ms, { end, name: m.name });
     return;
   }
-  showPlanned(ms, r.coords, r.lengthM, r.byClass, r.snapM, { title: `מסלול אל ${m.name}` });
+  showPlanned(ms, r.coords, r.lengthM, r.byClass, r.snapM,
+    { title: `מסלול אל ${m.name}`, waypoints: [[fix.lon, fix.lat], end] });
 }
 

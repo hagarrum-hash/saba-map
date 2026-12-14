@@ -2,7 +2,7 @@
 // and the app plans a route along the ways on the map. Works offline.
 import type { GeoJSONSource } from "maplibre-gl";
 import type { Feature } from "geojson";
-import { estimateMinutes, formatDistance, formatDuration, type LonLat } from "../geo";
+import { closesLoop, estimateMinutes, formatDistance, formatDuration, type LonLat } from "../geo";
 import { MARKED } from "../routing/graph";
 import { saveRoute, type Route } from "../routes";
 import { loadSettings } from "../settings";
@@ -96,15 +96,30 @@ export function planRouteScreen(ms: MapScreen, to?: { end: LonLat; name: string 
     }
     end();
     showPlanned(ms, result.coords, result.lengthM, result.byClass, result.snapM,
-      to ? { title: `מסלול אל ${to.name}` } : {});
+      to ? { title: `מסלול אל ${to.name}`, waypoints: [...points] } : { waypoints: [...points] });
   }
   if (to) setMarkers(ms, [to.end]);
 }
 
+/** At most this many points in a route (also Claude's links). */
+const MAX_POINTS = 8;
+
+interface PlannedOptions {
+  title?: string;
+  explanation?: string;
+  outAndBack?: boolean;
+  /** The points the route goes through, when known: the card can then add more. */
+  waypoints?: LonLat[];
+  /** Ends where it started: no "הלוך וחזור" and no more points. */
+  loop?: boolean;
+}
+
+interface Planned { coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[] }
+
 /** Show a planned route on the map with its card (also used by the assistant). */
 export function showPlanned(
   ms: MapScreen, coords: LonLat[], lengthM: number, byClass: number[], snapM: number[],
-  opts: { title?: string; explanation?: string; outAndBack?: boolean } = {},
+  opts: PlannedOptions = {},
 ): HTMLElement {
   closeSheet(); // first: the old card's close handler clears the route
   ms.setRoute(coords);
@@ -149,7 +164,11 @@ export function showPlanned(
     ...notes,
     button(ICONS.go, "צא לדרך", () => { closeSheet(); void startNavigation(ms, route); }, "btn btn-primary"),
     h("div", { class: "row" },
-      opts.outAndBack ? null : button(ICONS.routes, "הלוך וחזור באותה דרך", () => {
+      opts.waypoints && !opts.outAndBack && !opts.loop && opts.waypoints.length < MAX_POINTS
+        ? button(ICONS.plus, "הוסף עוד נקודה",
+          () => addPoints(ms, opts.waypoints!, { coords, lengthM, byClass, snapM }, opts), "btn btn-small")
+        : null,
+      opts.outAndBack || opts.loop ? null : button(ICONS.routes, "הלוך וחזור באותה דרך", () => {
         const back = [...coords].reverse();
         showPlanned(ms, [...coords, ...back.slice(1)], lengthM * 2, byClass.map((m) => m * 2), snapM,
           { title: `${opts.title ?? "המסלול"} (הלוך וחזור)`, explanation: opts.explanation, outAndBack: true });
@@ -176,4 +195,72 @@ export function showPlanned(
     });
   }
   return sheet.el;
+}
+
+/** "הוסף עוד נקודה": each tap re-plans the route through all the points, so it
+ *  grows on the map; "חזור להתחלה" closes a loop. Only points added here can
+ *  be undone. A route link or a cancel ends this mode (ms.cancelModes). */
+function addPoints(ms: MapScreen, start: LonLat[], first: Planned, orig: PlannedOptions): void {
+  closeSheet(); // its close handler clears the route: show() draws it again
+  const stack: { points: LonLat[]; route: Planned }[] = [{ points: [...start], route: first }];
+  const top = () => stack[stack.length - 1];
+  const text = h("p", { class: "big" }, "לחצו על הנקודה הבאה");
+  const soFar = h("p", { class: "note" }, "");
+  const home = button(ICONS.routes, "חזור להתחלה", () => void extend(top().points[0], true), "btn btn-small");
+  const undo = button(ICONS.back, "בטל נקודה אחרונה", () => { stack.pop(); show(); }, "btn btn-small");
+  const done = button(ICONS.check, "סיום", () => finish(), "btn btn-primary btn-small");
+  const banner = h("div", { class: "howfar-banner plan-banner add-banner" }, text, soFar,
+    h("div", { class: "row" }, home, undo, done));
+  ms.setTopPanel(banner);
+  show();
+
+  function show() {
+    const { points, route } = top();
+    ms.setRoute(route.coords);
+    setMarkers(ms, points);
+    text.textContent = "לחצו על הנקודה הבאה";
+    soFar.textContent = `עד עכשיו: ${formatDistance(route.lengthM)} לאורך המסלול`;
+    undo.hidden = stack.length <= 1;
+    ms.setClickHandler((p) => void extend(p, false));
+  }
+
+  async function extend(p: LonLat, closing: boolean) {
+    const points = [...top().points, p];
+    if (points.length > MAX_POINTS) {
+      toast(`אפשר עד ${MAX_POINTS} נקודות. לחצו על "סיום" או "חזור להתחלה".`, 6000, "toast-warn");
+      return;
+    }
+    ms.setClickHandler(null);
+    text.textContent = "מחשב מסלול...";
+    let r;
+    try {
+      r = await ms.router!.route(points);
+    } catch {
+      r = null;
+    }
+    if (!banner.isConnected) return; // ended meanwhile (a route link, navigation)
+    if (!r || !r.ok) {
+      text.textContent = !r ? "לא הצלחתי לטעון את מפת השבילים. נסו שוב."
+        : r.reason === "far" ? "הנקודה רחוקה מכל שביל או דרך במפה. לחצו קרוב יותר לשביל."
+        : "אין דרך בשבילים שבמפה אל הנקודה הזו. בחרו נקודה אחרת.";
+      ms.setClickHandler((q) => void extend(q, false));
+      return;
+    }
+    stack.push({ points, route: { coords: r.coords, lengthM: r.lengthM, byClass: r.byClass, snapM: r.snapM } });
+    if (closing) finish();
+    else show();
+  }
+
+  function finish() {
+    const { points, route } = top();
+    ms.setClickHandler(null);
+    ms.setTopPanel(null);
+    setMarkers(ms, []);
+    const loop = closesLoop(points);
+    // Nothing added: the card as it was. Otherwise the route changed, so the
+    // old title and explanation (a place, Claude's stops) no longer fit.
+    const opts: PlannedOptions = stack.length === 1 ? orig
+      : { title: loop ? "מסלול מעגלי" : undefined, waypoints: points, loop };
+    showPlanned(ms, route.coords, route.lengthM, route.byClass, route.snapM, opts);
+  }
 }

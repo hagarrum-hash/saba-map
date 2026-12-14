@@ -189,6 +189,10 @@ p { margin: 0.35em 0; }
 .btn-finish { background: #fff; }
 .howfar-banner { background: #FFF4CC; border-bottom: 3px solid var(--line); padding: 8px 12px; display: flex; align-items: center; gap: 10px; }
 .howfar-banner p { flex: 1; margin: 0; }
+/* Adding points: the text on top, the buttons in a row below, so the map
+   keeps most of the screen. */
+.add-banner { flex-direction: column; align-items: stretch; gap: 4px; }
+.add-banner .row { margin-top: 2px; flex-wrap: wrap; }
 
 /* Messages */
 .toast {
