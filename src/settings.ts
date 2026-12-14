@@ -11,6 +11,8 @@ export interface Settings {
   offRouteSeconds: number;
   contactName: string;
   contactPhone: string;
+  /** Address of Grandpa's Claude project (https://claude.ai/...), only on this phone */
+  claudeProjectUrl: string;
   firstRunDone: boolean;
 }
 
@@ -22,6 +24,7 @@ export const DEFAULTS: Settings = {
   offRouteSeconds: 20,
   contactName: "",
   contactPhone: "",
+  claudeProjectUrl: "",
   firstRunDone: false,
 };
 

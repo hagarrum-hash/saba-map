@@ -44,6 +44,16 @@ export async function openRoutes(ms: MapScreen): Promise<void> {
     button(ICONS.gps, "חפש מקום", () => { screen.close(); openPlaceSearch(ms); }, "btn btn-primary"),
     h("p", { class: "note" }, "כותבים שם של מקום, ומקבלים מסלול אליו מהמקום שלך. עובד גם בלי אינטרנט."),
   ];
+  // Grandpa's own Claude app (free on his subscription): its answer has a link
+  // that opens the route here (linkOpen.ts). On Android the WebView hands the
+  // external address to the system, which opens the Claude app.
+  const project = loadSettings().claudeProjectUrl;
+  if (project) {
+    body.push(
+      h("a", { href: project, target: "_blank", rel: "noopener", class: "btn btn-primary" },
+        svg(ICONS.sms), h("span", { class: "label" }, "בקש מסלול מ-Claude")),
+      h("p", { class: "note" }, "נפתח Claude. כותבים מה רוצים, ולוחצים על הקישור שבתשובה. צריך אינטרנט. אם נפתח דפדפן: פותחים את אפליקציית Claude ובוחרים בפרויקט 'מסלולים במפה'."));
+  }
   if (getApiKey()) {
     body.push(
       button(ICONS.sms, "בקש מסלול במילים", () => {

@@ -212,6 +212,9 @@ export function openFamilySettings(loc: Locator, hooks: {
   const name = h("input", { type: "text", value: s.contactName, autocomplete: "off", id: "contact-name" });
   const phone = h("input", { type: "tel", value: s.contactPhone, autocomplete: "off", dir: "ltr", id: "contact-phone" });
 
+  // Grandpa's Claude project (stored only on this phone)
+  const claudeProject = h("input", { type: "url", value: s.claudeProjectUrl, autocomplete: "off", dir: "ltr", id: "claude-project" });
+
   // Pace
   const pace = h("select", { id: "pace" },
     ...[2, 2.5, 3, 3.5, 4, 4.5, 5].map((v) =>
@@ -228,7 +231,13 @@ export function openFamilySettings(loc: Locator, hooks: {
 
   const saved = h("p", { class: "ok", "aria-live": "polite" }, "");
   const save = button(ICONS.check, "שמור", () => {
+    const project = claudeProject.value.trim();
+    if (project && !project.startsWith("https://claude.ai/")) {
+      saved.textContent = "הכתובת צריכה להתחיל ב-https://claude.ai/";
+      return;
+    }
     saveSettings({
+      claudeProjectUrl: project,
       contactName: name.value.trim(),
       contactPhone: phone.value.trim(),
       paceKmh: Number(pace.value),
@@ -268,6 +277,9 @@ export function openFamilySettings(loc: Locator, hooks: {
     h("h2", {}, "איש קשר לחירום"),
     h("p", { class: "note" }, "נשמר רק בטלפון הזה. לא נשלח לשום מקום."),
     field("שם", name), field("מספר טלפון", phone),
+    h("h2", {}, "מסלול מ-Claude של סבא (בחינם)"),
+    h("p", { class: "note" }, "פותחים את הפרויקט ב-claude.ai ומעתיקים את הכתובת מהדפדפן. נשמר רק בטלפון הזה."),
+    field("הכתובת של הפרויקט ב-Claude של סבא", claudeProject),
     h("h2", {}, "הליכה ותצוגה"),
     field("קצב הליכה בשטח מישורי", pace, "משמש להערכת זמן ההליכה."),
     field("גודל הטקסט", size),

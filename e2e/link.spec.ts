@@ -67,6 +67,40 @@ test("a bad link and a far point are explained", async ({ page }) => {
   }), { timeout: 10_000 }).toBeLessThan(2);
 });
 
+test("the Claude button appears only with a project address", async ({ page }) => {
+  test.setTimeout(5 * 60_000);
+  await install(page);
+  await page.getByRole("button", { name: "המסלולים שלי" }).click();
+  await expect(page.locator(".screen")).toBeVisible();
+  await expect(page.getByRole("link", { name: "בקש מסלול מ-Claude" })).toHaveCount(0);
+  await page.locator(".screen").getByRole("button", { name: "סגור" }).click();
+
+  const openFamily = async () => {
+    await page.getByRole("button", { name: "עזרה" }).click();
+    await page.getByRole("button", { name: "הגדרות למשפחה" }).click();
+    await page.getByRole("button", { name: "כן, להמשיך" }).click();
+  };
+  const closeFamily = async () => {
+    await page.getByRole("dialog", { name: "הגדרות למשפחה" }).getByRole("button", { name: "סגור" }).click();
+    await page.getByRole("dialog", { name: "עזרה" }).getByRole("button", { name: "סגור" }).click();
+  };
+  await openFamily();
+  await page.locator("#claude-project").fill("http://example.com");
+  await page.getByRole("button", { name: "שמור", exact: true }).click();
+  await expect(page.getByText(/צריכה להתחיל ב-https:\/\/claude.ai\//)).toBeVisible();
+  await page.locator("#claude-project").fill("https://claude.ai/project/test-123");
+  await page.getByRole("button", { name: "שמור", exact: true }).click();
+  await expect(page.getByText("✓ נשמר")).toBeVisible();
+  await closeFamily();
+
+  await page.getByRole("button", { name: "המסלולים שלי" }).click();
+  const ask = page.getByRole("link", { name: "בקש מסלול מ-Claude" });
+  await expect(ask).toHaveAttribute("href", "https://claude.ai/project/test-123");
+  await expect(ask).toHaveAttribute("target", "_blank");
+  await expect(page.getByText(/נפתח Claude/)).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/71-ask-claude.png" });
+});
+
 test("one point and no position: Grandpa taps the start", async ({ page, context }) => {
   test.setTimeout(5 * 60_000);
   await context.clearPermissions();
