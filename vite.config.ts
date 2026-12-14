@@ -56,7 +56,8 @@ export default defineConfig({
         globIgnores: ["data/**"],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         navigateFallback: "index.html",
-        navigateFallbackDenylist: [/\/data\//],
+        // open.html is its own page (a link from Claude), not the app.
+        navigateFallbackDenylist: [/\/data\//, /\/open\.html/],
         cleanupOutdatedCaches: true,
       },
     }),

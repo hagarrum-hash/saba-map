@@ -2,6 +2,7 @@
 // Runs in GitHub Actions before `npx cap sync android`:
 //  - icons and the white notification icon from native/android-res
 //  - notification texts for background location (Hebrew)
+//  - sabamap:// links open the app
 //  - versionCode from the build number, so each APK installs over the last
 import { cp, readFile, writeFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -31,6 +32,25 @@ for (const [k, v] of Object.entries(extra)) {
   if (!strings.includes(`name="${k}"`)) strings = strings.replace("</resources>", `    <string name="${k}">${v}</string>\n</resources>`);
 }
 await writeFile(stringsPath, strings);
+
+// Links sabamap://... open the app (test of "Grandpa asks Claude, a link opens
+// the route": public/open.html sends them, src/linkOpen.ts receives them).
+const manifestPath = `${root}android/app/src/main/AndroidManifest.xml`;
+let manifest = await readFile(manifestPath, "utf-8");
+if (!manifest.includes('android:scheme="sabamap"')) {
+  const filter = `
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sabamap" />
+            </intent-filter>
+`;
+  const at = manifest.indexOf("</activity>");
+  if (at < 0) throw new Error("AndroidManifest.xml: no </activity> to add the link filter to");
+  manifest = manifest.slice(0, at) + filter + "        " + manifest.slice(at);
+  await writeFile(manifestPath, manifest);
+}
 
 const gradlePath = `${root}android/app/build.gradle`;
 let gradle = await readFile(gradlePath, "utf-8");

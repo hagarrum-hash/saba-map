@@ -65,6 +65,13 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
 
+      - name: Check that sabamap:// links open the app
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt2" dump xmltree android/app/build/outputs/apk/release/app-release-unsigned.apk \
+            --file AndroidManifest.xml | grep 'scheme.*"sabamap"'
+          grep -q "capacitor-app" android/capacitor.settings.gradle
+
       - name: Sign the APK
         id: sign
         env:
