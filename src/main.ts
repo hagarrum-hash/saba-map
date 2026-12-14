@@ -49,7 +49,7 @@ async function start(): Promise<void> {
     (window as unknown as { __map: unknown }).__map = ms.map;
   };
   await open();
-  void listenForLinks().catch((e) => console.warn("links", e));
+  void listenForLinks(ms!).catch((e) => console.warn("links", e));
 }
 
 start().catch((e) => {

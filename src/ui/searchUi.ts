@@ -10,7 +10,8 @@ import { planRouteScreen, showPlanned } from "./planUi";
 
 let placesCache: Promise<Place[]> | null = null;
 
-function loadPlaces(ms: MapScreen): Promise<Place[]> {
+/** The place list on the phone, read once (also used for route links). */
+export function loadPlaces(ms: MapScreen): Promise<Place[]> {
   return (placesCache ??= (async () => {
     const f = ms.files.get("places");
     return f ? (JSON.parse(await f.text()) as Place[]) : [];
