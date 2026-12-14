@@ -176,6 +176,15 @@ p { margin: 0.35em 0; }
 
 /* Navigation panel */
 .nav-panel { background: #0B3D2E; color: #fff; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+/* Navigation as a narrow bar at the bottom: texts beside two small buttons. */
+.nav-bottom { border-top: 3px solid #000; padding: 8px 12px; }
+.nav-row { display: flex; align-items: center; gap: 10px; }
+.nav-texts { flex: 1; min-width: 0; }
+.nav-actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.nav-extras { margin-top: 4px; }
+/* The full-screen route's bar: three small buttons in one row. */
+.full-bar { display: flex; gap: 8px; padding: 8px; background: #fff; border-top: 3px solid var(--line); }
+.full-bar .btn { flex: 1; }
 .nav-big { font-size: var(--fs-num); font-weight: 800; margin: 0; }
 .nav-mid { font-size: var(--fs); font-weight: 700; margin: 0; }
 .nav-panel.arrived { background: #0B6B2E; }

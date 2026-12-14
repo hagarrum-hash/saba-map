@@ -168,9 +168,23 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
   const remaining = h("p", { class: "nav-big" }, `נשארו ${formatDistance(tracker.totalM)}`);
   const walked = h("p", { class: "nav-mid" }, "הלכת 0 מטר");
   const alertBox = h("div", { class: "nav-alert", hidden: true });
-  const finishBtn = button(ICONS.stop, "סיים", () => finish(), "btn btn-finish");
-  const panel = h("div", { class: "nav-panel" }, remaining, walked, alertBox, finishBtn);
-  ms.setTopPanel(panel);
+  const finishBtn = button(ICONS.stop, "סיים", () => finish(), "btn btn-finish btn-small");
+  // A narrow bar at the bottom; the rest of the screen is map (and "חירום").
+  // "כפתורים" shows only the zoom buttons and "איפה אני?": no planning
+  // during a walk, so no second navigation by mistake.
+  const extras = h("div", { class: "row nav-extras", hidden: true },
+    button(ICONS.whereAmI, "איפה אני?", () => void ms.whereAmI(), "btn btn-small"));
+  const toggle = button(ICONS.legend, "כפתורים", () => {
+    extras.hidden = !extras.hidden;
+    ms.setZoomButtons(!extras.hidden);
+  }, "btn btn-small");
+  const panel = h("div", { class: "nav-panel nav-bottom" }, alertBox,
+    h("div", { class: "nav-row" },
+      h("div", { class: "nav-texts" }, remaining, walked),
+      h("div", { class: "nav-actions" }, toggle, finishBtn)),
+    extras);
+  ms.setFullMap(true);
+  ms.setBottom(panel);
   if (screenMayTurnOff) toast("אפשר לכבות את המסך. המפה תמשיך לעקוב, ותתריע ברטט אם יוצאים מהמסלול.", 8000);
   else if (bgOk && !notifOk) toast("ההתראות כבויות, ולכן המסך יישאר דולק. כדי לכבות אותו בניווט, אשרו התראות לאפליקציה בהגדרות הטלפון.", 10000, "toast-warn");
   else if (!lock) toast("שימו לב: המסך עלול לכבות. כדאי להגדיל את זמן כיבוי המסך בהגדרות הטלפון.", 8000, "toast-warn");
@@ -250,7 +264,8 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
     ms.map.off("dragstart", onDrag);
     document.removeEventListener("visibilitychange", onVisible);
     void lock?.release().catch(() => undefined);
-    ms.setTopPanel(null);
+    ms.setBottom(null);
+    ms.setFullMap(false);
     ms.setRoute(null);
     (ms.map.getSource("measure") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: [] });
   }

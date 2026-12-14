@@ -46,9 +46,16 @@ export interface MapScreen {
   setTopPanel: (el: HTMLElement | null) => void;
   /** While set, a tap on the map goes here (route planning, adding a point). */
   setClickHandler: (fn: ((p: LonLat) => void) | null) => void;
-  /** Ends route planning, adding a point and "כמה רחוק?". Not for navigation:
-   *  check isNavigating() first, its panel is the top panel too. */
+  /** Ends route planning, adding a point, "כמה רחוק?" and the full-screen
+   *  route. Not for navigation: check isNavigating() first. */
   cancelModes: () => void;
+  /** Only the map (and the top bar with "חירום"): no zoom buttons, legend or
+   *  main buttons. Used by the full-screen route and by navigation. */
+  setFullMap: (on: boolean) => void;
+  /** In full map: show the zoom buttons anyway (navigation's "כפתורים"). */
+  setZoomButtons: (on: boolean) => void;
+  /** "איפה אני?": center on Grandpa's position. */
+  whereAmI: () => Promise<void>;
   /** Route planner, when the walking network is on the phone. */
   router: Router | null;
   /** Heights from the elevation tiles, when they are on the phone. */
@@ -361,10 +368,22 @@ export async function createMapScreen(
     else onTrailClick(ev);
   });
   const routingFile = files.get("routing");
+  // What shows around the map: a top panel (planning) hides the main buttons
+  // and legend; full map also hides the zoom buttons, unless asked for.
+  let hasTopPanel = false, fullMap = false, zoomInFull = false;
+  const applyChrome = () => {
+    mainButtons.hidden = strip.hidden = hasTopPanel || fullMap;
+    zoom.hidden = fullMap && !zoomInFull;
+  };
   const setTopPanel = (el: HTMLElement | null) => {
     topPanelHost.replaceChildren(...(el ? [el] : []));
-    mainButtons.hidden = !!el;
-    strip.hidden = !!el;
+    hasTopPanel = !!el;
+    applyChrome();
+  };
+  const setFullMap = (on: boolean) => {
+    fullMap = on;
+    if (!on) zoomInFull = false;
+    applyChrome();
   };
   const setClickHandler = (fn: ((p: LonLat) => void) | null) => {
     clickHandler = fn;
@@ -377,6 +396,9 @@ export async function createMapScreen(
     me,
     trails,
     setBottom: (el) => bottomHost.replaceChildren(...(el ? [el] : [])),
+    setFullMap,
+    setZoomButtons: (on) => { zoomInFull = on; applyChrome(); },
+    whereAmI,
     setRoute: (coords) => {
       (map.getSource("route") as GeoJSONSource | undefined)?.setData({
         type: "FeatureCollection",
@@ -389,6 +411,8 @@ export async function createMapScreen(
       setClickHandler(null);
       setTopPanel(null);
       endHowFar(); // also clears the markers of a half-done plan
+      bottomHost.replaceChildren(); // the full-screen route's bar
+      setFullMap(false);
     },
     router: routingFile ? new Router(routingFile) : null,
     heights,

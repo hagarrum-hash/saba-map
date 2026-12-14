@@ -163,6 +163,7 @@ export function showPlanned(
     chartHost,
     ...notes,
     button(ICONS.go, "צא לדרך", () => { closeSheet(); void startNavigation(ms, route); }, "btn btn-primary"),
+    button(ICONS.map, "הצג במסך מלא", () => fullView(), "btn"),
     // On its own line: three buttons in one row are too narrow for big text.
     opts.waypoints && !opts.outAndBack && !opts.loop && opts.waypoints.length < MAX_POINTS
       ? button(ICONS.plus, "הוסף עוד נקודה",
@@ -177,6 +178,23 @@ export function showPlanned(
       saveBtn),
   ].filter(Boolean) as Node[], { onClose: () => ms.setRoute(null) });
   sheet.el.classList.add("sheet-compact");
+
+  /** Only the map and the route, with a narrow bar: "צא לדרך", "חזרה" to this
+   *  card, "תפריט" to the regular screen (the route stays drawn). One finger
+   *  moves the map, two fingers zoom. A route link ends it (cancelModes). */
+  function fullView() {
+    closeSheet(); // its close handler clears the route: draw it again
+    ms.setRoute(coords);
+    ms.setFullMap(true);
+    const endFull = () => { ms.setBottom(null); ms.setFullMap(false); };
+    ms.setBottom(h("div", { class: "full-bar" },
+      button(ICONS.go, "צא לדרך", () => { endFull(); void startNavigation(ms, route); }, "btn btn-primary btn-small"),
+      button(ICONS.back, "חזרה", () => { endFull(); showPlanned(ms, coords, lengthM, byClass, snapM, opts); }, "btn btn-small"),
+      button(ICONS.legend, "תפריט", () => endFull(), "btn btn-small")));
+    ms.map.resize(); // the map just grew
+    ms.map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]],
+      { padding: 40, maxZoom: 16, duration: 600 });
+  }
   saveBtn.classList.add("btn-small");
   requestAnimationFrame(() => fit(sheet.el));
   // Climb and the elevation profile (CLAUDE.md 6.4, 8.6), when the data is here.
