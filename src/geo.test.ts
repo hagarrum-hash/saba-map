@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  airDistanceM, bearingDeg, compassWord, estimateMinutes, formatDistance,
+  airDistanceM, bearingDeg, closesLoop, compassWord, estimateMinutes, formatDistance,
   formatDuration, lineLengthM, projectOnLine, sliceLine, type LonLat,
 } from "./geo";
 
@@ -124,5 +124,17 @@ describe("walking time", () => {
     expect(formatDuration(135)).toBe("בערך שעתיים ורבע");
     expect(formatDuration(180)).toBe("בערך 3 שעות");
     expect(formatDuration(285)).toBe("בערך 4 שעות ושלושת רבעי");
+  });
+});
+
+describe("closesLoop", () => {
+  it("3+ points whose last is within 50 m of the first", () => {
+    expect(closesLoop([[35.38, 32.68], [35.39, 32.68], [35.3801, 32.6801]])).toBe(true);
+  });
+  it("two points are never a loop, even the same point twice", () => {
+    expect(closesLoop([[35.38, 32.68], [35.38, 32.68]])).toBe(false);
+  });
+  it("the last point 200 m from the first is not a loop", () => {
+    expect(closesLoop([[35.38, 32.68], [35.39, 32.68], [35.38, 32.6818]])).toBe(false);
   });
 });

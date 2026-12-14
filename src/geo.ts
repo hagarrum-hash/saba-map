@@ -16,6 +16,11 @@ export function airDistanceM(a: LonLat, b: LonLat): number {
   return distance(point(a), point(b), { units: "meters" });
 }
 
+/** A route through 3 or more points that ends where it started (a loop). */
+export function closesLoop(points: LonLat[], maxM = 50): boolean {
+  return points.length >= 3 && airDistanceM(points[0], points[points.length - 1]) <= maxM;
+}
+
 /** Length along a line in metres. */
 export function lineLengthM(coords: LonLat[]): number {
   if (coords.length < 2) return 0;

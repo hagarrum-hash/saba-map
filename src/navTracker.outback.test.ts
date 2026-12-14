@@ -11,6 +11,9 @@ const lollipop: LonLat[] = [
   [35.30, 32.60], // back along the stick
 ];
 
+// A loop that starts and ends at the same point (about 2.6 km).
+const loop: LonLat[] = [[35.30, 32.60], [35.307, 32.60], [35.307, 32.606], [35.30, 32.606], [35.30, 32.60]];
+
 function simulate(route: LonLat[]) {
   const nav = new NavTracker(route);
   const pts = walkPoints(route, 20);
@@ -33,6 +36,14 @@ describe("NavTracker on routes that come back the same way", () => {
   });
   it("lollipop: walked keeps growing and the end is reached", () => {
     const r = simulate(lollipop);
+    expect(r.minDrop).toBeGreaterThan(-60);
+    expect(r.last).toBeGreaterThan(r.nav.totalM * 0.95);
+    expect(r.arrivedAt).toBeGreaterThan(r.pts.length * 0.9);
+  });
+  it("loop: not arrived at the start, arrives at the end", () => {
+    const atStart = new NavTracker(loop).update({ lon: 35.30, lat: 32.60, accuracy: 8, time: 0 });
+    expect(atStart.arrived).toBe(false);
+    const r = simulate(loop);
     expect(r.minDrop).toBeGreaterThan(-60);
     expect(r.last).toBeGreaterThan(r.nav.totalM * 0.95);
     expect(r.arrivedAt).toBeGreaterThan(r.pts.length * 0.9);
