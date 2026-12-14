@@ -365,7 +365,9 @@ export async function createMapScreen(
   map.on("click", (ev) => {
     if (clickHandler) clickHandler([ev.lngLat.lng, ev.lngLat.lat]);
     else if (howFar) onHowFarClick(ev);
-    else onTrailClick(ev);
+    // Full map (the route, navigation): a tap only moves the map. A card
+    // would cover the bar and "סיים", and a point card can plan a new route.
+    else if (!fullMap) onTrailClick(ev);
   });
   const routingFile = files.get("routing");
   // What shows around the map: a top panel (planning) hides the main buttons

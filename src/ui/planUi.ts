@@ -9,7 +9,7 @@ import { loadSettings } from "../settings";
 import { fetchManifest } from "../storage/data";
 import { button, closeSheet, h, ICONS, openSheet, toast } from "./dom";
 import type { MapScreen } from "./mapScreen";
-import { startNavigation } from "./routesUi";
+import { isNavigating, startNavigation } from "./routesUi";
 import { showDownload } from "./screens";
 import { profileOf } from "../elevation";
 import { profileChart } from "./profileChart";
@@ -120,7 +120,14 @@ interface Planned { coords: LonLat[]; lengthM: number; byClass: number[]; snapM:
 export function showPlanned(
   ms: MapScreen, coords: LonLat[], lengthM: number, byClass: number[], snapM: number[],
   opts: PlannedOptions = {},
-): HTMLElement {
+): HTMLElement | null {
+  // A late answer (the assistant) must not open a card over the navigation.
+  if (isNavigating()) {
+    toast("הגיע מסלול חדש. הוא לא יוצג באמצע ניווט. אפשר לבקש אותו שוב אחרי 'סיים'.", 10000, "toast-warn");
+    return null;
+  }
+  ms.setBottom(null); // an older route's full screen ends
+  ms.setFullMap(false);
   closeSheet(); // first: the old card's close handler clears the route
   ms.setRoute(coords);
   const xs = coords.map((c) => c[0]), ys = coords.map((c) => c[1]);

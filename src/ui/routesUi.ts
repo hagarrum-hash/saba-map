@@ -146,6 +146,7 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
     maxAccuracyM: 30,
     arriveMeters: 30,
   });
+  ms.cancelModes(); // e.g. "כמה רחוק?" left on: its taps and card would cover the bar
   navigating = true;
   ms.setRoute(r.coords);
   // Remaining time includes the climb still ahead (8.6), when heights exist.
@@ -171,18 +172,17 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
   const finishBtn = button(ICONS.stop, "סיים", () => finish(), "btn btn-finish btn-small");
   // A narrow bar at the bottom; the rest of the screen is map (and "חירום").
   // "כפתורים" shows only the zoom buttons and "איפה אני?": no planning
-  // during a walk, so no second navigation by mistake.
-  const extras = h("div", { class: "row nav-extras", hidden: true },
-    button(ICONS.whereAmI, "איפה אני?", () => void ms.whereAmI(), "btn btn-small"));
+  // during a walk, so no second navigation by mistake. All buttons in one
+  // row under the texts, so the bar stays low on a small phone.
+  const whereBtn = button(ICONS.whereAmI, "איפה אני?", () => void ms.whereAmI(), "btn btn-small");
+  whereBtn.hidden = true;
   const toggle = button(ICONS.legend, "כפתורים", () => {
-    extras.hidden = !extras.hidden;
-    ms.setZoomButtons(!extras.hidden);
+    whereBtn.hidden = !whereBtn.hidden;
+    ms.setZoomButtons(!whereBtn.hidden);
   }, "btn btn-small");
   const panel = h("div", { class: "nav-panel nav-bottom" }, alertBox,
-    h("div", { class: "nav-row" },
-      h("div", { class: "nav-texts" }, remaining, walked),
-      h("div", { class: "nav-actions" }, toggle, finishBtn)),
-    extras);
+    h("div", { class: "nav-texts" }, remaining, walked),
+    h("div", { class: "nav-actions" }, toggle, whereBtn, finishBtn));
   ms.setFullMap(true);
   ms.setBottom(panel);
   if (screenMayTurnOff) toast("אפשר לכבות את המסך. המפה תמשיך לעקוב, ותתריע ברטט אם יוצאים מהמסלול.", 8000);
@@ -201,6 +201,7 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
 
   // Follow Grandpa, unless he moved the map himself in the last 20 s.
   let userMovedAt = 0;
+  let zoomSet = false; // zoom in once; after that Grandpa's zoom stays
   const onDrag = () => { userMovedAt = Date.now(); };
   ms.map.on("dragstart", onDrag);
 
@@ -209,6 +210,7 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
     const minutes = estimateMinutes(st.remainingM, prof ? climbAhead(prof, st.walkedM) : 0, s.paceKmh);
     remaining.textContent = st.arrived ? "הגעת לסוף המסלול" : `נשארו ${formatDistance(st.remainingM)} · ${formatDuration(minutes)}`;
     walked.textContent = `הלכת ${formatDistance(st.walkedM)}`;
+    walked.hidden = !!(st.offRoute && !st.arrived); // room for the alert
     if (st.offRoute && !st.arrived) {
       alertBox.hidden = false;
       alertBox.replaceChildren(
@@ -229,7 +231,11 @@ export async function startNavigation(ms: MapScreen, r: Route): Promise<void> {
       }
     }
     if (st.arrived) panel.classList.add("arrived");
-    if (Date.now() - userMovedAt > 20_000) ms.map.easeTo({ center: [f.lon, f.lat], zoom: Math.max(ms.map.getZoom(), 15), duration: 500 });
+    // Not while the map moves (a zoom button, two fingers): that would cut it.
+    if (Date.now() - userMovedAt > 20_000 && !ms.map.isMoving()) {
+      ms.map.easeTo({ center: [f.lon, f.lat], ...(zoomSet ? {} : { zoom: Math.max(ms.map.getZoom(), 15) }), duration: 500 });
+      zoomSet = true;
+    }
   };
   const off = ms.locator.onFix(update);
 

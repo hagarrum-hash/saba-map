@@ -47,6 +47,7 @@ function navigationRuns(): boolean {
 function clearTheMap(ms: MapScreen): void {
   document.querySelectorAll(".screen").forEach((el) => el.remove());
   ms.cancelModes();
+  ms.setRoute(null); // an older route must not look like Claude's
 }
 
 /** Handles a route link. Returns false only when it should be handled again
