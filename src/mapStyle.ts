@@ -6,8 +6,8 @@ import type {
   ExpressionSpecification, LayerSpecification, StyleSpecification,
 } from "maplibre-gl";
 import {
-  CONTOURS, HILLSHADE, INT_TRAIL, LANE_WIDTH_STOPS, MY_ROUTE, POI_ORDER, POI_TYPES, TRAIL_CASING,
-  TRAIL_COLORS, TRAIL_COLOR_ORDER, UNMARKED,
+  CEMETERY, CONTOURS, HILLSHADE, INT_TRAIL, LANE_WIDTH_STOPS, MY_ROUTE, POI_ORDER, POI_TYPES, STREAM,
+  TRAIL_CASING, TRAIL_COLORS, TRAIL_COLOR_ORDER, UNMARKED,
 } from "./legend";
 
 export const FONT_REGULAR = "Noto Sans Regular";
@@ -97,6 +97,29 @@ function simplifyBasemap(src: LayerSpecification[]): LayerSpecification[] {
         "line-dasharray": [2.5, 1.5],
       };
       l.minzoom = 12;
+    }
+    // Streams from zoom 11 (the basemap waits for 14 and draws a hairline).
+    if (l.id === "water_stream") {
+      l.minzoom = 11;
+      l.paint = { "line-color": STREAM.hex, "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1, 14, 2.5, 17, 4] };
+    }
+    if (l.id === "water_waterway_label") {
+      l.minzoom = 12;
+      l.layout = { ...l.layout, "text-font": [FONT_BOLD], "text-size": ["interpolate", ["linear"], ["zoom"], 12, 15, 16, 19] };
+      l.paint = { ...l.paint, "text-color": STREAM.text, "text-halo-color": "#FFFFFF", "text-halo-width": 2.5 };
+    }
+    // Street and path names from zoom 13 (the basemap waits for 15).
+    if (l.id === "roads_labels_minor") l.minzoom = 13;
+    // A cemetery is a landmark, not a park: its own grey layer below.
+    if (l.id === "landuse_park" && l.type === "fill") {
+      l.filter = (l.filter as Value[]).filter((x) => x !== "cemetery") as never;
+      l.paint = JSON.parse(JSON.stringify(l.paint).replace(/,"cemetery"|"cemetery",/g, ""));
+      out.push(l, {
+        id: "landuse_cemetery", type: "fill", source: l.source, "source-layer": "landuse",
+        filter: ["==", "kind", "cemetery"],
+        paint: { "fill-color": CEMETERY.hex, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 9, 0, 11, 1] },
+      } as LayerSpecification);
+      continue;
     }
     out.push(l);
   }
@@ -210,13 +233,13 @@ export function trailLabelLayer(source: string, sourceLayer?: string): LayerSpec
     type: "symbol",
     source,
     ...sl,
-    minzoom: 13,
+    minzoom: 12,
     layout: {
       "symbol-placement": "line",
       "symbol-spacing": 260,
       "text-field": text,
       "text-font": [FONT_BOLD],
-      "text-size": ["interpolate", ["linear"], ["zoom"], 13, 16, 16, 21],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 12, 15, 16, 21],
       "text-max-angle": 35,
       "text-keep-upright": true,
       "text-offset": [0, 0],
@@ -248,7 +271,7 @@ export function poiLayers(source: string): LayerSpecification[] {
       "text-field": ["step", ["zoom"],
         ["case", ["==", ["get", "kind"], "peak"],
           ["case", ["has", "ele"], ["concat", ["to-string", ["get", "ele"]], " מ׳"], ""], ""],
-        15,
+        13,
         ["case",
           ["all", ["==", ["get", "kind"], "peak"], ["has", "ele"]],
           ["concat", ["coalesce", ["get", "name"], ""], "\n", ["to-string", ["get", "ele"]], " מ׳"],

@@ -1,6 +1,6 @@
 // Legend: built only from legend.ts, the same source as the map style.
 import {
-  CONTOURS, HILLSHADE, INT_TRAIL, ME, MY_POINT, MY_ROUTE, POI_ORDER, POI_TYPES, TRAIL_COLORS, TRAIL_COLOR_ORDER, UNMARKED,
+  CEMETERY, CONTOURS, HILLSHADE, INT_TRAIL, ME, MY_POINT, MY_ROUTE, POI_ORDER, POI_TYPES, STREAM, TRAIL_COLORS, TRAIL_COLOR_ORDER, UNMARKED,
   type PoiKind, type TrailColorKey,
 } from "../legend";
 import { button, h, ICONS, openScreen, svg } from "./dom";
@@ -48,6 +48,10 @@ export function openLegend(): void {
     row(trailSwatch("int"), INT_TRAIL.labelHe, "סימון בשלושה צבעים: לבן, כחול וכתום."),
     row(trailSwatch("unmarked"), UNMARKED.labelHe, "אפור מקווקו: שביל או דרך עפר לא מסומנים. בשטח אין סימון."),
     row(trailSwatch("route"), MY_ROUTE.labelHe, "קו צהוב עבה עם שוליים שחורים: המסלול שבחרתם."),
+    row(svg(`<svg viewBox="0 0 64 32" width="64" height="32"><path d="M2 24 C 16 8, 30 28, 44 14 S 58 10, 62 8" stroke="${STREAM.hex}" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`, "swatch"), STREAM.labelHe,
+      "קו תכלת מתפתל: נחל. השם שלו כתוב לאורכו בכחול כהה. ברוב השנה הנחל יבש."),
+    row(svg(`<svg viewBox="0 0 64 32" width="64" height="32"><rect x="4" y="4" width="56" height="24" rx="3" fill="${CEMETERY.hex}" stroke="#757575"/></svg>`, "swatch"), CEMETERY.labelHe,
+      "שטח אפור: בית קברות. טוב לדעת איפה אתה."),
     row(me, ME.labelHe, "הנקודה הכחולה היא אתה. החץ מראה לאן אתה פונה. העיגול השקוף סביבה מראה כמה המיקום מדויק."),
     row(svg(MY_POINT.svg(44), "swatch"), MY_POINT.labelHe, MY_POINT.sentenceHe),
     ...POI_ORDER.map((k) => row(svg(poiIconSvg(k, 44), "swatch"), POI_TYPES[k].labelHe, POI_TYPES[k].sentenceHe)),

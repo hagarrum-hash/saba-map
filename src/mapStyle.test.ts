@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { buildStyle, scaleSize } from "./mapStyle";
+import { CEMETERY, STREAM, TRAIL_COLORS } from "./legend";
 
 describe("map style", () => {
   // Production has all four sources; one invalid layer would reject the whole
@@ -37,6 +38,25 @@ describe("map style", () => {
     const at14 = (e: any[]) => e[e.indexOf(14, 3) + 1] as number;
     expect(at14(casing.paint["line-width"])).toBeGreaterThan(at14(route.paint["line-width"]));
     expect(at14(route.paint["line-width"])).toBeGreaterThan(14);
+  });
+
+  it("streams, names and cemeteries show early", () => {
+    const style = buildStyle({ base: "https://x/saba-map", basemap: "pmtiles://basemap.pmtiles", trails: "pmtiles://trails.pmtiles", pois: "pmtiles://pois.pmtiles" });
+    const layer = (id: string) => style.layers.find((l) => l.id === id) as any;
+    expect(layer("water_stream").minzoom).toBe(11);
+    expect(layer("water_stream").paint["line-color"]).toBe(STREAM.hex);
+    expect(STREAM.hex).not.toBe(TRAIL_COLORS.blue.hex); // never taken for a blue trail
+    expect(layer("water_waterway_label").minzoom).toBe(12);
+    expect(layer("water_waterway_label").paint["text-color"]).toBe(STREAM.text);
+    expect(layer("roads_labels_minor").minzoom).toBe(13);
+    expect(layer("trail-labels").minzoom).toBe(12);
+    const poiText = layer("pois").layout["text-field"];
+    expect(poiText[0]).toBe("step");
+    expect(poiText[3]).toBe(13); // names from zoom 13
+    const cem = layer("landuse_cemetery");
+    expect(cem.filter).toEqual(["==", "kind", "cemetery"]);
+    expect(cem.paint["fill-color"]).toBe(CEMETERY.hex);
+    expect(JSON.stringify(layer("landuse_park").paint["fill-color"])).not.toContain("cemetery");
   });
 
   it("is valid with the basemap only", () => {
