@@ -46,6 +46,9 @@ export interface MapScreen {
   setTopPanel: (el: HTMLElement | null) => void;
   /** While set, a tap on the map goes here (route planning, adding a point). */
   setClickHandler: (fn: ((p: LonLat) => void) | null) => void;
+  /** Ends route planning, adding a point and "כמה רחוק?". Not for navigation:
+   *  check isNavigating() first, its panel is the top panel too. */
+  cancelModes: () => void;
   /** Route planner, when the walking network is on the phone. */
   router: Router | null;
   /** Heights from the elevation tiles, when they are on the phone. */
@@ -358,6 +361,15 @@ export async function createMapScreen(
     else onTrailClick(ev);
   });
   const routingFile = files.get("routing");
+  const setTopPanel = (el: HTMLElement | null) => {
+    topPanelHost.replaceChildren(...(el ? [el] : []));
+    mainButtons.hidden = !!el;
+    strip.hidden = !!el;
+  };
+  const setClickHandler = (fn: ((p: LonLat) => void) | null) => {
+    clickHandler = fn;
+    mapEl.classList.toggle("crosshair", !!fn);
+  };
 
   return {
     map,
@@ -371,14 +383,12 @@ export async function createMapScreen(
         features: coords ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] : [],
       });
     },
-    setTopPanel: (el) => {
-      topPanelHost.replaceChildren(...(el ? [el] : []));
-      mainButtons.hidden = !!el;
-      strip.hidden = !!el;
-    },
-    setClickHandler: (fn) => {
-      clickHandler = fn;
-      mapEl.classList.toggle("crosshair", !!fn);
+    setTopPanel,
+    setClickHandler,
+    cancelModes: () => {
+      setClickHandler(null);
+      setTopPanel(null);
+      endHowFar(); // also clears the markers of a half-done plan
     },
     router: routingFile ? new Router(routingFile) : null,
     heights,

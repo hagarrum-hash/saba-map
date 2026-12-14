@@ -14,7 +14,8 @@ import { showDownload } from "./screens";
 import { profileOf } from "../elevation";
 import { profileChart } from "./profileChart";
 
-function setMarkers(ms: MapScreen, pts: LonLat[]) {
+/** Dots on the map for chosen points (also a point a route link could not reach). */
+export function setMarkers(ms: MapScreen, pts: LonLat[]) {
   const features: Feature[] = pts.map((p) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }));
   (ms.map.getSource("measure") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features });
 }
@@ -161,6 +162,8 @@ export function showPlanned(
   // Climb and the elevation profile (CLAUDE.md 6.4, 8.6), when the data is here.
   if (ms.heights) {
     void profileOf(ms.heights, coords).then((p) => {
+      // The card may be gone (closed, or a new route came): don't move the map back.
+      if (!sheet.el.isConnected) return;
       if (!p) {
         climbNote.textContent = "אין נתוני גובה לאזור הזה. הזמן לא כולל עליות.";
         return;

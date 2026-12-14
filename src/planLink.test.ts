@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createDeduper, linkExplanation, linkTitle, nameAt, parsePlanLink } from "./planLink";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDeduper, createLaunchMemory, linkExplanation, linkTitle, nameAt, parsePlanLink } from "./planLink";
 import type { Place } from "./placesSearch";
 
 const L = "sabamap://open?p=32.68661,35.38995&p=32.70000,35.38056";
@@ -33,6 +33,12 @@ describe("parsePlanLink", () => {
     expect(parsePlanLink(`${L}&km=6.`)!.km).toBe(6);
     expect(parsePlanLink(`${L}**`)!.points).toHaveLength(2);
   });
+  it("does not rely on URL host parsing (older Android WebView: empty host)", () => {
+    const Real = URL;
+    vi.stubGlobal("URL", class extends Real { get host() { return ""; } });
+    expect(parsePlanLink(L)!.points).toHaveLength(2);
+    expect(parsePlanLink(L.replace("//open", "//openx"))).toBeNull();
+  });
   it("a bad km is ignored, the link still works", () => {
     expect(parsePlanLink(`${L}&km=0.1`)!.km).toBeNull();
     expect(parsePlanLink(`${L}&km=99`)!.km).toBeNull();
@@ -57,6 +63,21 @@ describe("naming and text", () => {
   });
 });
 
+afterEach(() => { vi.unstubAllGlobals(); });
+
+describe("createLaunchMemory", () => {
+  it("a launch link handled before a reload is not handled again; a new one is", () => {
+    const box = new Map<string, string>();
+    const store = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) };
+    const first = createLaunchMemory(store);
+    expect(first.seen("a")).toBe(false);
+    first.remember("a");
+    const afterReload = createLaunchMemory(store);
+    expect(afterReload.seen("a")).toBe(true);
+    expect(afterReload.seen("b")).toBe(false);
+  });
+});
+
 describe("createDeduper", () => {
   it("the same link within 5 s is handled once; later or another link again", () => {
     const ok = createDeduper();
@@ -75,5 +96,10 @@ describe("the Claude project instructions", () => {
     expect(links).toHaveLength(1);
     const app = links[0].replace("https://hagarrum-hash.github.io/saba-map/open.html", "sabamap://open");
     expect(parsePlanLink(app)).toEqual({ points: [[35.38995, 32.68661], [35.38056, 32.7]], back: true, km: 5 });
+  });
+  it("say that a single point means a route from where Grandpa stands, so the start is always given", async () => {
+    const { readFileSync } = await import("node:fs");
+    const txt = readFileSync(new URL("../docs/claude-project/instructions.txt", import.meta.url), "utf-8");
+    expect(txt).toMatch(/נקודה אחת בלבד.*רק אם סבא כבר נמצא שם/);
   });
 });

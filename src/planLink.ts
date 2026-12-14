@@ -26,11 +26,15 @@ function point(v: string): LonLat | null {
   return null;
 }
 
+/** The scheme and host are checked on the text itself: older Android WebViews
+ *  parse sabamap://open?... with an empty host. */
+const LINK = /^sabamap:\/\/open(?:[/?#]|$)/;
+
 export function parsePlanLink(url: string): PlanLink | null {
-  let u: URL;
-  try { u = new URL(url); } catch { return null; }
-  if (u.protocol !== "sabamap:" || u.host !== "open") return null;
-  const raw = u.searchParams.getAll("p");
+  if (!LINK.test(url)) return null;
+  const q = url.indexOf("?");
+  const params = new URLSearchParams(q < 0 ? "" : url.slice(q + 1).split("#")[0]);
+  const raw = params.getAll("p");
   if (raw.length < 1 || raw.length > 8) return null;
   const points: LonLat[] = [];
   for (const v of raw) {
@@ -38,9 +42,9 @@ export function parsePlanLink(url: string): PlanLink | null {
     if (!p) return null;
     points.push(p);
   }
-  const back = clean(u.searchParams.get("back") ?? "") === "1";
-  const kmRaw = Number(clean(u.searchParams.get("km") ?? ""));
-  const km = u.searchParams.has("km") && kmRaw >= 0.5 && kmRaw <= 40 ? kmRaw : null;
+  const back = clean(params.get("back") ?? "") === "1";
+  const kmRaw = Number(clean(params.get("km") ?? ""));
+  const km = params.has("km") && kmRaw >= 0.5 && kmRaw <= 40 ? kmRaw : null;
   return { points, back, km };
 }
 
@@ -75,5 +79,16 @@ export function createDeduper(windowMs = 5000): (url: string, nowMs: number) => 
     last = url;
     at = nowMs;
     return true;
+  };
+}
+
+/** The link that started the app is reported again after every reload of the
+ *  page (Capacitor keeps the launch intent). Remember the one already shown. */
+export function createLaunchMemory(
+  store: Pick<Storage, "getItem" | "setItem">, key = "saba-map:launch-link",
+): { seen: (url: string) => boolean; remember: (url: string) => void } {
+  return {
+    seen: (url) => store.getItem(key) === url,
+    remember: (url) => store.setItem(key, url),
   };
 }
