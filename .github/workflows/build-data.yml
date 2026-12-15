@@ -67,7 +67,6 @@ jobs:
             if [ ! -f "public/data/$f" ] && [ ! -f "public/data/$f.zip" ]; then complete=false; echo "missing: $f"; fi
           done
           # A file whose build recipe changed (VERSION in pipeline/build.sh).
-          # Every file with a VERSION in pipeline/build.sh.
           for f in $(grep -oP 'declare -A VERSION=\(\K.*(?=\))' pipeline/build.sh | grep -oP '\[\K[^]]+'); do
             want=$(grep -oP "\\[$f\\]=\\K[0-9]+" pipeline/build.sh || echo 1)
             have=$(cat "public/data/.versions/$f" 2>/dev/null || echo 1)

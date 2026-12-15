@@ -11,32 +11,37 @@ def _len(line: list[Pt]) -> float:
     return sum(math.dist(line[i], line[i + 1]) for i in range(len(line) - 1))
 
 
+def _grow(seed: list[Pt], others: list[list[Pt]]) -> list[Pt]:
+    """Join ways to both ends of `seed`, first match first, until none fits."""
+    line, pending = list(seed), [list(w) for w in others]
+    grew = True
+    while grew:
+        grew = False
+        for i, w in enumerate(pending):
+            if w[0] == line[-1]:
+                line = line + w[1:]
+            elif w[-1] == line[-1]:
+                line = line + w[-2::-1]
+            elif w[-1] == line[0]:
+                line = w[:-1] + line
+            elif w[0] == line[0]:
+                line = w[:0:-1] + line
+            else:
+                continue
+            pending.pop(i)
+            grew = True
+            break
+    return line
+
+
 def stitch(ways: list[list[Pt]]) -> list[Pt] | None:
-    """Join ways that share end points, in any order and direction. Where the
-    route has gaps or branches, the longest joined piece is kept."""
-    pending = [list(w) for w in ways if len(w) >= 2]
+    """Join ways that share end points, in any order and direction. Each way is
+    tried as the start, and the longest joined line is kept: so a short spur,
+    a figure-eight or a lollipop does not depend on the order of the members."""
+    ways = [list(w) for w in ways if len(w) >= 2]
     best: list[Pt] | None = None
-    while pending:
-        line = pending.pop(0)
-        grew = True
-        while grew:
-            grew = False
-            for i, w in enumerate(pending):
-                if line[-1] == line[0] and len(line) > 2:
-                    break  # a closed loop
-                if w[0] == line[-1]:
-                    line = line + w[1:]
-                elif w[-1] == line[-1]:
-                    line = line + w[-2::-1]
-                elif w[-1] == line[0]:
-                    line = w[:-1] + line
-                elif w[0] == line[0]:
-                    line = w[:0:-1] + line
-                else:
-                    continue
-                pending.pop(i)
-                grew = True
-                break
+    for i, seed in enumerate(ways):
+        line = _grow(seed, ways[:i] + ways[i + 1:])
         if best is None or _len(line) > _len(best):
             best = line
     return best

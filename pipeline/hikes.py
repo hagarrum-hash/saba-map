@@ -40,9 +40,13 @@ def main() -> int:
     rp = RelationPass()
     rp.apply_file(a.pbf)
     rels = rp.rels
+    # The Israel National Trail and its sections (as in trails.py).
+    int_rels = {rid for rid, r in rels.items() if is_int_relation(rid, r)}
+    for rid in list(int_rels):
+        int_rels.update(rels[rid]["children"])
     cand: dict[int, list[int]] = {}
     for rid, r in rels.items():
-        if r["children"] or is_int_relation(rid, r) or not display_name(r["tags"]):
+        if r["children"] or rid in int_rels or not display_name(r["tags"]):
             continue
         cand[rid] = list(dict.fromkeys(resolve_ways(rid, rels)))
     wp = WayPass({w for ws in cand.values() for w in ws})
@@ -54,6 +58,8 @@ def main() -> int:
         if not lines:
             continue
         total = sum(line_length_m(x) for x in lines)
+        if total > MAX_KM * 1000 / MIN_JOINED:
+            continue  # can't pass the tests below; and stitching it is slow
         line = stitch(lines)
         if not line:
             continue
@@ -66,11 +72,13 @@ def main() -> int:
                 continue
         tags = rels[rid]["tags"]
         title, qid = wiki_refs(tags)
+        simple = simplify(line, 8)
         hikes.append({
             "id": rid, "name": display_name(tags), "color": relation_color(tags) or "",
-            "km": round(m / 1000, 2), "loop": haversine_m(line[0], line[-1]) <= LOOP_M,
+            # The length of the line the phone gets, so list and card agree.
+            "km": round(line_length_m(simple) / 1000, 2), "loop": haversine_m(line[0], line[-1]) <= LOOP_M,
             "text": description(tags) or "", "source": "", "_wp": title, "_wd": qid,
-            "line": [[round(x, 5), round(y, 5)] for x, y in simplify(line, 8)],
+            "line": [[round(x, 5), round(y, 5)] for x, y in simple],
         })
 
     by_qid, texts = {}, {}
@@ -89,8 +97,11 @@ def main() -> int:
 
     out = Path(a.outdir) / "hikes.json"
     out.write_text(json.dumps(hikes, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    wiki_texts = sum(1 for h in hikes if h["source"] == "wiki")
     print(json.dumps({"hikes": len(hikes), "with_text": sum(1 for h in hikes if h["text"]),
-                      "kb": round(out.stat().st_size / 1024)}))
+                      "wiki_texts": wiki_texts, "kb": round(out.stat().st_size / 1024)}))
+    if not wiki_texts:
+        print("::warning::No Wikipedia texts for the hikes: bump [hikes.json] in build.sh when Wikipedia answers again")
     return 0
 
 

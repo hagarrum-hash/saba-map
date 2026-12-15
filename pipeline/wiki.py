@@ -151,7 +151,9 @@ def build_index(feats: list) -> list:
 
 # --- network (build time only) ---------------------------------------------
 
-def get_json(url: str, params: dict, tries: int = 4) -> dict:
+def get_json(url: str, params: dict, tries: int = 5) -> dict:
+    """GET with retries. "Too many requests" (429) waits as long as the
+    server asks (Retry-After), at least 30 s: the first build lost texts to it."""
     q = urllib.parse.urlencode(params)
     for i in range(tries):
         try:
@@ -161,8 +163,14 @@ def get_json(url: str, params: dict, tries: int = 4) -> dict:
         except Exception as e:  # noqa: BLE001
             if i == tries - 1:
                 raise
-            print(f"retry {url}: {e}", file=sys.stderr)
-            time.sleep(5 * (i + 1))
+            wait = 5 * (i + 1)
+            if getattr(e, "code", None) == 429:
+                try:
+                    wait = max(30, int(e.headers.get("Retry-After", "0")))  # type: ignore[union-attr]
+                except (TypeError, ValueError):
+                    wait = 30
+            print(f"retry in {wait}s {url}: {e}", file=sys.stderr)
+            time.sleep(wait)
     return {}
 
 
@@ -179,7 +187,7 @@ def titles_for(qids: list[str]) -> dict:
             t = ent.get("sitelinks", {}).get("hewiki", {}).get("title")
             if t:
                 out[qid] = t
-        time.sleep(0.3)
+        time.sleep(1)
     return out
 
 
@@ -236,7 +244,7 @@ def extracts(titles: list[str]) -> dict:
             print(f"WARNING: Wikipedia texts {i}: {e}", file=sys.stderr)
             continue
         out.update(texts_from_query(d.get("query", {}), chunk))
-        time.sleep(0.3)
+        time.sleep(1)
     return out
 
 

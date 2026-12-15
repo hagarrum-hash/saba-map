@@ -103,6 +103,27 @@ class Mistakes(unittest.TestCase):
         self.assertEqual(len(out), 10)  # the second chunk of 10; the first 20 failed
 
 
+class Polite(unittest.TestCase):
+    def test_too_many_requests_waits_as_asked_and_tries_again(self):
+        import io as _io
+        import urllib.error
+        waits, calls = [], []
+
+        def fake_open(req, timeout=60):
+            calls.append(1)
+            if len(calls) == 1:
+                raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "7"}, None)
+            return _io.BytesIO(b'{"ok": true}')
+
+        real_open, real_sleep = wiki.urllib.request.urlopen, wiki.time.sleep
+        wiki.urllib.request.urlopen, wiki.time.sleep = fake_open, waits.append
+        try:
+            self.assertEqual(wiki.get_json("https://example.org/api", {}), {"ok": True})
+        finally:
+            wiki.urllib.request.urlopen, wiki.time.sleep = real_open, real_sleep
+        self.assertGreaterEqual(waits[0], 7)
+
+
 class Index(unittest.TestCase):
     def test_the_article_title_is_kept_for_the_credit(self):
         f = poi("spring", 35.0, 32.0, name="עין", wp="עין (מעיין)")

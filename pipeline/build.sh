@@ -20,7 +20,9 @@ mkdir -p "$OUT" "$WORK"
 
 # Bump a version here when the way a file is built changes: the next
 # incremental build then rebuilds that file only.
-declare -A VERSION=([routing.bin]=2 [pois.pmtiles]=2 [pois-index.json]=1 [hikes.json]=1)
+# One line: the workflow reads this list (build-data.yml). pois 3: the texts
+# lost to Wikipedia's "too many requests" on 15 Dec, fetched again.
+declare -A VERSION=([routing.bin]=2 [pois.pmtiles]=3 [pois-index.json]=2 [hikes.json]=1)
 
 # need FILE: true when FILE (or its served .zip copy) must be built.
 need() {

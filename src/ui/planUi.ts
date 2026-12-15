@@ -121,6 +121,10 @@ interface PlannedOptions {
   loop?: boolean;
   /** Where the explanation's text comes from (a ready hike's Wikipedia text). */
   credit?: string;
+  /** A line about where the route starts (a ready hike). */
+  start?: string;
+  /** Mark the start on the map with a dot (a ready hike: its start is not a tap). */
+  startMark?: boolean;
   /** The route before the last drag of its line: "בטל שינוי" shows it again. */
   previous?: Planned & { opts: PlannedOptions };
   /** Open straight in full screen (a drag made there). Never passed on. */
@@ -195,6 +199,7 @@ export function showPlanned(
   let shown: "card" | "full" | "gone" = "card";
   const sheet = openSheet([
     h("h2", {}, opts.title ?? "המסלול שתכננת"),
+    opts.start ? h("p", { class: "big" }, opts.start) : null,
     opts.explanation ? h("p", {}, opts.explanation) : null,
     opts.credit ? h("p", { class: "note" }, opts.credit) : null,
     opts.previous ? button(ICONS.back, "בטל שינוי", () => {
@@ -223,7 +228,15 @@ export function showPlanned(
             waypoints: opts.waypoints, at: opts.at });
       }, "btn btn-small"),
       saveBtn),
-  ].filter(Boolean) as Node[], { onClose: () => { ms.setRoute(null); ms.setRouteDrag(null); if (shown === "card") shown = "gone"; } });
+  ].filter(Boolean) as Node[], {
+    onClose: () => {
+      ms.setRoute(null);
+      ms.setRouteDrag(null);
+      if (opts.startMark) setMarkers(ms, []);
+      if (shown === "card") shown = "gone";
+    },
+  });
+  if (opts.startMark) setMarkers(ms, [coords[0]]);
   sheet.el.classList.add("sheet-compact");
 
   /** Press, hold and drag the line: the route goes through the new place. */
@@ -269,9 +282,16 @@ export function showPlanned(
     shown = "full";
     closeSheet(); // its close handler clears the route: draw it again
     ms.setRoute(coords);
+    if (opts.startMark) setMarkers(ms, [coords[0]]);
     if (ms.router) ms.setRouteDrag(onDrag);
     ms.setFullMap(true);
-    const endFull = () => { shown = "gone"; ms.setRouteDrag(null); ms.setBottom(null); ms.setFullMap(false); };
+    const endFull = () => {
+      shown = "gone";
+      ms.setRouteDrag(null);
+      if (opts.startMark) setMarkers(ms, []);
+      ms.setBottom(null);
+      ms.setFullMap(false);
+    };
     ms.setBottom(h("div", { class: "full-bar" },
       button(ICONS.go, "צא לדרך", () => { endFull(); void startNavigation(ms, route); }, "btn btn-primary btn-small"),
       button(ICONS.back, "חזרה", () => { endFull(); showPlanned(ms, coords, lengthM, byClass, snapM, { ...opts, startFull: false }); }, "btn btn-small"),

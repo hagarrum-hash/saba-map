@@ -27,11 +27,17 @@ test("ready hikes near me: the list, then a hike's card", async ({ page }) => {
   await expect(list.first()).toContainText("שביל הבדיקה לתבור");
   await expect(list.first()).toContainText("1.2 ק״מ לאורך המסלול");
   await expect(list.first()).toContainText("בקו אווירי");
+  await expect(list.first()).toContainText("מתוך הערך „שביל הבדיקה” בוויקיפדיה העברית"); // credit in the list too
   await page.screenshot({ path: "e2e/screenshots/98-hikes.png" });
   await list.first().getByRole("button", { name: "הראה במפה" }).click();
   await expect(page.getByRole("heading", { name: "שביל הבדיקה לתבור" })).toBeVisible();
   await expect(page.getByText("שביל קצר במעלה ההר, עם תצפית לעמק.")).toBeVisible();
   await expect(page.getByText(/מתוך הערך „שביל הבדיקה” בוויקיפדיה העברית/)).toBeVisible();
   await expect(page.getByRole("button", { name: "צא לדרך" })).toBeVisible();
+  // Grandpa is near the hike's far end: the hike starts there, marked.
+  await expect(page.getByText(/^ההתחלה מסומנת בעיגול: .* ממך בקו אווירי\.$/)).toBeVisible();
+  const first = await page.evaluate(() => (window as any).__map.getSource("route").serialize().data.features[0].geometry.coordinates[0]);
+  expect(first).toEqual([35.392, 32.687]);
+  expect(await page.evaluate(() => (window as any).__map.getSource("measure").serialize().data.features.length)).toBe(1);
   expect(await page.evaluate(() => (window as any).__map.getSource("route").serialize().data.features.length)).toBe(1);
 });
