@@ -5,6 +5,7 @@ import { layers as basemapLayers, namedFlavor } from "@protomaps/basemaps";
 import type {
   ExpressionSpecification, LayerSpecification, StyleSpecification,
 } from "maplibre-gl";
+import { RANK } from "./alongRoute";
 import {
   CEMETERY, CONTOURS, HILLSHADE, INT_TRAIL, LANE_WIDTH_STOPS, MY_ROUTE, POI_ORDER, POI_TYPES, STREAM,
   TRAIL_CASING, TRAIL_COLORS, TRAIL_COLOR_ORDER, UNMARKED,
@@ -104,6 +105,10 @@ function simplifyBasemap(src: LayerSpecification[]): LayerSpecification[] {
     if (l.id === "water_stream") {
       l.minzoom = 11;
       l.paint = { "line-color": STREAM.hex, "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1.5, 14, 3, 17, 4.5] };
+    }
+    // Rivers in the same blue as the streams, wider.
+    if (l.id === "water_river") {
+      l.paint = { "line-color": STREAM.hex, "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.5, 12, 3, 15, 5, 17, 7] };
     }
     if (l.id === "water_waterway_label") {
       l.minzoom = 12;
@@ -268,6 +273,8 @@ export function poiLayers(source: string): LayerSpecification[] {
     filter: [">=", ["zoom"], minzoomExpr as Expr],
     layout: {
       "icon-image": ["concat", "poi-", ["get", "kind"]],
+      // When icons collide, the more useful kind stays (springs before masts).
+      "symbol-sort-key": ["match", ["get", "kind"], ...RANK.flatMap((k, i) => [k, i]), RANK.length] as unknown as Expr,
       "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.75, 16, 1],
       "icon-allow-overlap": false,
       "text-field": ["step", ["zoom"],
@@ -340,6 +347,8 @@ export function buildStyle(urls: StyleUrls): StyleSpecification {
     sources.streams = { type: "vector", url: urls.streams };
     ours.push({
       id: "streams-line", type: "line", source: "streams", "source-layer": "streams", minzoom: 11,
+      // Rivers: the basemap draws them from zoom 9 (water_river); not twice.
+      filter: ["==", ["get", "kind"], "stream"],
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
         "line-color": STREAM.hex,

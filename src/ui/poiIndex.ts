@@ -16,9 +16,12 @@ export function loadPoiIndex(ms: MapScreen): Promise<PoiRow[]> {
   })());
 }
 
-/** Where a point's text comes from, said on its card (the licence asks for it). */
-export function sourceLine(source: string): string {
-  if (source === "wiki") return "מתוך ויקיפדיה העברית (CC BY-SA).";
-  if (source === "osm") return "מתוך OpenStreetMap.";
+/** Where a point's text comes from, said with it (the licence asks for the
+ *  article, that it was changed, and the licence). */
+export function sourceLine(source: string, article: string): string {
+  if (source === "wiki") {
+    return `מתוך הערך „${article || "?"}” בוויקיפדיה העברית (he.wikipedia.org), בקיצור. רישיון CC BY-SA 4.0.`;
+  }
+  if (source === "osm") return "מתוך OpenStreetMap (רישיון ODbL).";
   return "";
 }

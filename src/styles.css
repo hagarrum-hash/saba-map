@@ -176,7 +176,8 @@ body:has(.sheet) .btn-fullmap { display: none; }
 
 .along h3 { margin: 0.6em 0 0.2em; font-size: var(--fs); }
 .along-list { margin: 0; padding-inline-start: 1.2em; }
-.along-list li { margin: 0.2em 0; }
+.along-list li { margin: 0.3em 0; }
+.along-list summary { cursor: pointer; min-height: 44px; padding: 6px 0; }
 .poi-text { font-size: var(--fs); line-height: 1.5; }
 .claude-note { background: #F1F8E9; border: 2px solid #2E7D32; border-radius: 12px; padding: 8px 12px; font-weight: 600; }
 

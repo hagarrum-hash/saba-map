@@ -36,7 +36,7 @@ export async function openPoiCard(ms: MapScreen, d: PoiClick): Promise<void> {
     h("p", { class: "note" }, name ? type.labelHe + (d.ele !== undefined ? `, גובה ${d.ele} מטר` : "") : ""),
   ];
   if (row?.[4]) {
-    lines.push(h("p", { class: "poi-text" }, row[4]), h("p", { class: "note" }, sourceLine(row[5])));
+    lines.push(h("p", { class: "poi-text" }, row[4]), h("p", { class: "note" }, sourceLine(row[5], row[6] ?? "")));
   } else {
     lines.push(h("p", {}, type.sentenceHe));
   }

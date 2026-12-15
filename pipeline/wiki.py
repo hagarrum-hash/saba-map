@@ -25,6 +25,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from poi_kinds import shorten
+
 # A generic client name: no personal or project details go to Wikimedia.
 UA = "saba-map-build/1.0 (offline hiking map; data build script)"
 SPARQL = "https://query.wikidata.org/sparql"
@@ -58,7 +60,8 @@ def clean_extract(text: str | None) -> str | None:
         if len(out) + len(s) + 1 > MAX_TEXT:
             break
         out = f"{out} {s}".strip()
-    return out or None
+    # A first sentence longer than MAX_TEXT: shortened, not dropped.
+    return out or shorten(t, MAX_TEXT) or None
 
 
 def dist_m(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -87,31 +90,46 @@ class Grid:
 
 def attach(feats: list, texts: dict, titles_by_qid: dict, extras: list) -> list:
     """Give each point its text (OSM first, then Wikipedia) and add the
-    Wikidata places. Returns all points; drops the wp/wd helper fields."""
+    Wikidata places. Returns all points; drops the wp/wd helper fields and
+    keeps "title", the article a Wikipedia text came from (for the credit)."""
+    linked_qids, linked_titles = set(), set()
     for f in feats:
         p = f["properties"]
-        title = p.pop("wp", None) or titles_by_qid.get(p.pop("wd", None) or "")
-        p.pop("wd", None)
+        wp, wd = p.pop("wp", None), p.pop("wd", None)
+        title = wp or titles_by_qid.get(wd or "")
+        if wd:
+            linked_qids.add(wd)
+        if title:
+            linked_titles.add(title)
         if p.get("desc"):
             p["src"] = "osm"
         elif title and texts.get(title):
-            p["desc"], p["src"] = texts[title], "wiki"
+            p.update(desc=texts[title], src="wiki", title=title)
     grid = Grid(feats)
     added = []
     for e in extras:
+        # A place OSM already links to (often 150+ m off: an area's middle).
+        if e.get("qid") in linked_qids or e["title"] in linked_titles:
+            continue
         text = texts.get(e["title"])
-        close = list(grid.near(e["lon"], e["lat"], NEAR_M))
-        if close:
-            bare = [f for f in close if not f["properties"].get("desc")]
-            if bare and text:
-                bare[0]["properties"].update(desc=text, src="wiki")
-                bare[0]["properties"].setdefault("name", e["name"])
+        here = (e["lon"], e["lat"])
+        # The same place in OSM: the same name, else the same kind, nearest first.
+        same = sorted((f for f in grid.near(e["lon"], e["lat"], NEAR_M)
+                       if f["properties"].get("name") == e["name"] or f["properties"].get("kind") == e["kind"]),
+                      key=lambda f: (f["properties"].get("name") != e["name"],
+                                     dist_m(here, tuple(f["geometry"]["coordinates"]))))
+        if same:
+            p = same[0]["properties"]
+            if text and not p.get("desc"):
+                p.update(desc=text, src="wiki", title=e["title"])
+                if p.get("kind") == e["kind"]:
+                    p.setdefault("name", e["name"])
             continue
         if not any(True for _ in grid.near(e["lon"], e["lat"], INSIDE_M)):
             continue
         props = {"kind": e["kind"], "name": e["name"]}
         if text:
-            props.update(desc=text, src="wiki")
+            props.update(desc=text, src="wiki", title=e["title"])
         added.append({"type": "Feature", "properties": props,
                       "geometry": {"type": "Point", "coordinates": [round(e["lon"], 6), round(e["lat"], 6)]}})
     return feats + added
@@ -122,12 +140,12 @@ def build_index(feats: list) -> list:
     rows = []
     for f in feats:
         p = f["properties"]
-        desc, src = p.pop("desc", ""), p.pop("src", "")
+        desc, src, title = p.pop("desc", ""), p.pop("src", ""), p.pop("title", "")
         if not p.get("name"):
             continue
         p["i"] = len(rows)
         lon, lat = f["geometry"]["coordinates"]
-        rows.append([p["name"], p["kind"], lon, lat, desc, src])
+        rows.append([p["name"], p["kind"], lon, lat, desc, src, title])
     return rows
 
 
@@ -151,8 +169,12 @@ def get_json(url: str, params: dict, tries: int = 4) -> dict:
 def titles_for(qids: list[str]) -> dict:
     out = {}
     for i in range(0, len(qids), 50):
-        d = get_json(WD_API, {"action": "wbgetentities", "ids": "|".join(qids[i:i + 50]), "props": "sitelinks",
-                              "sitefilter": "hewiki", "format": "json"})
+        try:
+            d = get_json(WD_API, {"action": "wbgetentities", "ids": "|".join(qids[i:i + 50]), "props": "sitelinks",
+                                  "sitefilter": "hewiki", "format": "json"})
+        except Exception as e:  # noqa: BLE001
+            print(f"WARNING: Wikidata titles {i}: {e}", file=sys.stderr)
+            continue
         for qid, ent in d.get("entities", {}).items():
             t = ent.get("sitelinks", {}).get("hewiki", {}).get("title")
             if t:
@@ -182,25 +204,38 @@ def wikidata_places(bbox) -> list:
         seen.add(qid)
         title = b["title"]["value"]
         out.append({"kind": CLASS_KIND[b["cls"]["value"].rsplit("/", 1)[-1]], "lon": float(m.group(1)),
-                    "lat": float(m.group(2)), "name": re.sub(r"\s*\(.*\)$", "", title), "title": title})
+                    "lat": float(m.group(2)), "name": re.sub(r"\s*\(.*\)$", "", title), "title": title, "qid": qid})
+    return out
+
+
+def texts_from_query(q: dict, requested: list[str]) -> dict:
+    """{requested title: text} from one extracts answer. Several requested
+    titles (spellings, redirects) may lead to the same page: each gets it."""
+    norm = {n["from"]: n["to"] for n in q.get("normalized", [])}
+    redir = {r["from"]: r["to"] for r in q.get("redirects", [])}
+    pages = {p.get("title"): clean_extract(p.get("extract")) for p in q.get("pages", [])}
+    out = {}
+    for t in requested:
+        final = norm.get(t, t)
+        final = redir.get(final, final)
+        if pages.get(final):
+            out[t] = pages[final]
     return out
 
 
 def extracts(titles: list[str]) -> dict:
+    """Texts in chunks of 20; a chunk that fails loses only its own texts."""
     out = {}
     for i in range(0, len(titles), 20):
         chunk = titles[i:i + 20]
-        d = get_json(HE_API, {"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1,
-                              "exsentences": 3, "exlimit": 20, "redirects": 1, "titles": "|".join(chunk),
-                              "format": "json", "formatversion": 2})
-        q = d.get("query", {})
-        back = {}
-        for r in q.get("normalized", []) + q.get("redirects", []):
-            back[r["to"]] = back.get(r["from"], r["from"])
-        for page in q.get("pages", []):
-            text = clean_extract(page.get("extract"))
-            if text:
-                out[back.get(page["title"], page["title"])] = text
+        try:
+            d = get_json(HE_API, {"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1,
+                                  "exsentences": 3, "exlimit": 20, "redirects": 1, "titles": "|".join(chunk),
+                                  "format": "json", "formatversion": 2})
+        except Exception as e:  # noqa: BLE001
+            print(f"WARNING: Wikipedia texts {i}: {e}", file=sys.stderr)
+            continue
+        out.update(texts_from_query(d.get("query", {}), chunk))
         time.sleep(0.3)
     return out
 
@@ -214,15 +249,16 @@ def main() -> int:
     bbox = tuple(float(v) for v in a.bbox.split(","))
     path = Path(a.pois)
     feats = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    texts, by_qid, extras = {}, {}, []
+    # Each stage on its own: one failure must not lose the others' texts.
+    extras = []
     try:
         extras = wikidata_places(bbox)
-        need = [f["properties"]["wd"] for f in feats if f["properties"].get("wd") and not f["properties"].get("wp")]
-        by_qid = titles_for(sorted(set(need)))
-        titles = {f["properties"]["wp"] for f in feats if f["properties"].get("wp")} | set(by_qid.values()) | {e["title"] for e in extras}
-        texts = extracts(sorted(titles))
     except Exception as e:  # noqa: BLE001
-        print(f"WARNING: Wikipedia/Wikidata unreachable, no texts from there: {e}", file=sys.stderr)
+        print(f"WARNING: Wikidata places unreachable: {e}", file=sys.stderr)
+    need = [f["properties"]["wd"] for f in feats if f["properties"].get("wd") and not f["properties"].get("wp")]
+    by_qid = titles_for(sorted(set(need)))
+    titles = {f["properties"]["wp"] for f in feats if f["properties"].get("wp")} | set(by_qid.values()) | {e["title"] for e in extras}
+    texts = extracts(sorted(titles))
     feats = attach(feats, texts, by_qid, extras)
     rows = build_index(feats)
     with open(path, "w", encoding="utf-8") as f:
@@ -230,9 +266,13 @@ def main() -> int:
             f.write(json.dumps(feat, ensure_ascii=False, separators=(",", ":")) + "\n")
     out = Path(a.outdir) / "pois-index.json"
     out.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(json.dumps({"points": len(feats), "named": len(rows), "text_osm": sum(1 for r in rows if r[5] == "osm"),
-                      "text_wiki": sum(1 for r in rows if r[5] == "wiki"), "wikidata_found": len(extras),
-                      "index_kb": round(out.stat().st_size / 1024)}))
+    stats = {"points": len(feats), "named": len(rows), "text_osm": sum(1 for r in rows if r[5] == "osm"),
+             "text_wiki": sum(1 for r in rows if r[5] == "wiki"), "wikidata_found": len(extras),
+             "index_kb": round(out.stat().st_size / 1024)}
+    print(json.dumps(stats))
+    if not stats["text_wiki"] or not stats["wikidata_found"]:
+        # Shown on the workflow run: rebuild the points (VERSION) when Wikimedia is back.
+        print(f"::warning::Wikipedia texts {stats['text_wiki']}, Wikidata places {stats['wikidata_found']}")
     return 0
 
 

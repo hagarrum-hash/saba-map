@@ -262,12 +262,19 @@ export async function createMapScreen(
     return recs.filter((r) => !(r.parent && listed.has(r.parent)));
   }
 
+  // While a planned route's card is open, a card for a point or a trail
+  // would close it and erase the route: say so instead.
+  function routeCardOpen(): boolean {
+    if (!routeDrag) return false;
+    toast("כרטיס המסלול פתוח: סגרו אותו קודם. את הנקודות שבדרך אפשר לקרוא בכרטיס.", 6000);
+    return true;
+  }
   function onTrailClick(ev: MapMouseEvent) {
     if (map.getLayer("my-points")) {
       const r = 18;
       const hit = map.queryRenderedFeatures([[ev.point.x - r, ev.point.y - r], [ev.point.x + r, ev.point.y + r]], { layers: ["my-points"] })[0];
       if (hit) {
-        window.dispatchEvent(new CustomEvent("saba-point-click", { detail: hit.properties }));
+        if (!routeCardOpen()) window.dispatchEvent(new CustomEvent("saba-point-click", { detail: hit.properties }));
         return;
       }
     }
@@ -276,12 +283,12 @@ export async function createMapScreen(
       const hit = map.queryRenderedFeatures([[ev.point.x - r, ev.point.y - r], [ev.point.x + r, ev.point.y + r]], { layers: ["pois"] })[0];
       if (hit && hit.geometry.type === "Point") {
         const [lon, lat] = hit.geometry.coordinates;
-        window.dispatchEvent(new CustomEvent("saba-poi-click", { detail: { ...hit.properties, lon, lat } }));
+        if (!routeCardOpen()) window.dispatchEvent(new CustomEvent("saba-poi-click", { detail: { ...hit.properties, lon, lat } }));
         return;
       }
     }
     const recs = trailsAt(ev.point);
-    if (!recs.length) return;
+    if (!recs.length || routeCardOpen()) return;
     if (recs.length === 1) return showTrailCard(recs[0]);
     openSheet([
       h("h2", {}, "איזה שביל?"),

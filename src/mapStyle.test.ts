@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { buildStyle, scaleSize } from "./mapStyle";
-import { CEMETERY, STREAM, TRAIL_COLORS } from "./legend";
+import { CEMETERY, POI_TYPES, STREAM, TRAIL_COLORS } from "./legend";
 
 describe("map style", () => {
   // Production has all four sources; one invalid layer would reject the whole
@@ -76,6 +76,21 @@ describe("map style", () => {
     expect(ids).not.toContain("water_stream");
     expect(ids).not.toContain("water_waterway_label");
     expect(ids.indexOf("streams-line")).toBeLessThan(ids.indexOf("trail-lane-1")); // trails on top
+  });
+
+  it("springs and viewpoints win over landmarks when icons collide; rivers are drawn once", () => {
+    const style = buildStyle({ base: "https://x/saba-map", basemap: "pmtiles://basemap.pmtiles", pois: "pmtiles://pois.pmtiles", streams: "pmtiles://streams.pmtiles" });
+    const pois = style.layers.find((l) => l.id === "pois") as any;
+    const key = pois.layout["symbol-sort-key"]; // ["match", ["get","kind"], k1, v1, ...]
+    const at = (k: string) => key[key.indexOf(k) + 1];
+    expect(at("spring")).toBeLessThan(at("tower"));
+    expect(at("viewpoint")).toBeLessThan(at("fuel"));
+    expect(POI_TYPES.tower.minzoom).toBeGreaterThanOrEqual(14);
+    const ids = style.layers.map((l) => l.id);
+    expect(ids).toContain("water_river"); // the basemap's rivers, from zoom 9
+    expect((style.layers.find((l) => l.id === "water_river") as any).paint["line-color"]).toBe(STREAM.hex);
+    const line = style.layers.find((l) => l.id === "streams-line") as any;
+    expect(line.filter).toEqual(["==", ["get", "kind"], "stream"]); // ours: streams only
   });
 
   it("is valid with the basemap only", () => {

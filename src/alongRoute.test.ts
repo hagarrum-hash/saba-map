@@ -31,6 +31,17 @@ describe("points along a route", () => {
     expect(out.map((p) => p.alongM)).toEqual([...out.map((p) => p.alongM)].sort((a, b) => a - b));
   });
 
+  it("is quick with a long route through a town full of named points", () => {
+    // 3000 route points zigzagging over 6 km; 2000 named points in its box.
+    const long: LonLat[] = Array.from({ length: 3000 }, (_, i) => [35 + i * 0.00002, 32.7 + ((i % 200) < 100 ? i % 100 : 100 - (i % 100)) * 0.0002]);
+    const many: PoiRow[] = Array.from({ length: 2000 }, (_, i) => row(`בית כנסת ${i}`, "worship", 35 + (i % 50) * 0.0012, 32.7 + Math.floor(i / 50) * 0.0005));
+    const t0 = performance.now();
+    const out = pointsAlong(long, many);
+    expect(performance.now() - t0).toBeLessThan(400);
+    expect(out.length).toBeGreaterThan(0);
+    expect(out.length).toBeLessThanOrEqual(12);
+  });
+
   it("an out-and-back route lists a point once", () => {
     const back = [...route, ...[...route].reverse().slice(1)];
     expect(pointsAlong(back, [row("מעיין", "spring", 35.005, 32.7003)])).toHaveLength(1);

@@ -164,7 +164,7 @@ export function openHelp(loc: Locator, openFamily: () => void): void {
     button(ICONS.settings, "הגדרות למשפחה", async () => {
       if (await confirmDialog("זה מסך למשפחה. להמשיך?", "כן, להמשיך")) openFamily();
     }, "btn"),
-    h("p", { class: "note" }, `גרסה ${APP_VERSION}. נתוני המפה: © OpenStreetMap contributors (רישיון ODbL), Protomaps.`),
+    h("p", { class: "note" }, `גרסה ${APP_VERSION}. נתוני המפה: © OpenStreetMap contributors (רישיון ODbL), Protomaps. תיאורי מקומות: ויקיפדיה העברית (רישיון CC BY-SA 4.0).`),
     h("p", { class: "note" }, "נתוני גובה: Mapterhorn. מקורות: Copernicus GLO-30 (© DLR e.V. 2010-2014, Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA); ASTER GDEM courtesy of METI and NASA, processed by 4cast LTD."),
   ]);
   void loc;

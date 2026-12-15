@@ -150,7 +150,7 @@ export const POI_TYPES: Record<PoiKind, PoiType> = {
   cemetery: {
     labelHe: "בית קברות", sentenceHe: "בית קברות. טוב לדעת איפה אתה.",
     minzoom: 13, color: "#616161",
-    path: "M8 19V9a4 4 0 0 1 8 0v10zM6 19h12v2H6zM11.2 10h1.6v6h-1.6zM9.5 11.5h5v1.4h-5z",
+    path: "M3.5 19.5V12a2.5 2.5 0 0 1 5 0v7.5zM9.5 19.5V9a2.5 2.5 0 0 1 5 0v10.5zM15.5 19.5V12a2.5 2.5 0 0 1 5 0v7.5zM2.5 20h19v1.6h-19z",
   },
   tomb: {
     labelHe: "קבר", sentenceHe: "קבר עתיק או קבר של אדם קדוש.",
@@ -174,7 +174,7 @@ export const POI_TYPES: Record<PoiKind, PoiType> = {
   },
   tower: {
     labelHe: "אנטנה", sentenceHe: "אנטנה או תורן גבוה. נראה מרחוק, טוב להתמצאות.",
-    minzoom: 13, color: "#37474F",
+    minzoom: 14, color: "#37474F",
     path: "M12 3a1.6 1.6 0 1 1 0 3.2A1.6 1.6 0 0 1 12 3zM11 7h2l4.5 13h-2.2l-1-3h-4.6l-1 3H6.5zM10.4 15h3.2L12 10z",
   },
   fuel: {
@@ -189,8 +189,8 @@ export const POI_TYPES: Record<PoiKind, PoiType> = {
   },
   waterfall: {
     labelHe: "מפל", sentenceHe: "מפל מים. בקיץ הוא לרוב יבש.",
-    minzoom: 13, color: "#0277BD",
-    path: "M4 4h16v3H4zM6.5 8h2.2v12H6.5zM10.9 8h2.2v12h-2.2zM15.3 8h2.2v12h-2.2z",
+    minzoom: 13, color: "#039BE5",
+    path: "M3 4h18v3H3zM7 9.5c1.1 1.6 2 2.9 2 4a2 2 0 0 1-4 0c0-1.1.9-2.4 2-4zM12 11.5c1.1 1.6 2 2.9 2 4a2 2 0 0 1-4 0c0-1.1.9-2.4 2-4zM17 9.5c1.1 1.6 2 2.9 2 4a2 2 0 0 1-4 0c0-1.1.9-2.4 2-4zM4 19.5h16v1.6H4z",
   },
   shelter: {
     labelHe: "מחסה", sentenceHe: "מבנה עם גג להסתתר מגשם או משמש.",

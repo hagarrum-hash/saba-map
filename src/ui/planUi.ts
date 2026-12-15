@@ -16,7 +16,7 @@ import { profileChart } from "./profileChart";
 import { editWaypoints, insertVia } from "../routeEdit";
 import { pointsAlong } from "../alongRoute";
 import { POI_TYPES, type PoiKind } from "../legend";
-import { loadPoiIndex } from "./poiIndex";
+import { loadPoiIndex, sourceLine } from "./poiIndex";
 
 /** Dots on the map for chosen points (also a point a route link could not reach). */
 export function setMarkers(ms: MapScreen, pts: LonLat[]) {
@@ -175,11 +175,19 @@ export function showPlanned(
   const chartHost = h("div", {});
   // "בדרך תעברו ליד": the named points within 100 m of the route.
   const alongHost = h("div", { class: "along" });
+  // A name opens its text right in the card: a tap on the map would close it.
   void loadPoiIndex(ms).then((rows) => {
+    if (!sheet.el.isConnected) return;
     const pts = pointsAlong(coords, rows);
-    if (!pts.length || !sheet.el.isConnected) return;
+    if (!pts.length) return;
     alongHost.replaceChildren(h("h3", {}, "בדרך תעברו ליד:"), h("ul", { class: "along-list" },
-      ...pts.map((p) => h("li", {}, `${p.name} (${POI_TYPES[p.kind as PoiKind]?.labelHe ?? ""}) · אחרי ${formatDistance(p.alongM)} לאורך המסלול`))));
+      ...pts.map((p) => {
+        const type = POI_TYPES[p.kind as PoiKind];
+        return h("li", {}, h("details", {},
+          h("summary", {}, `${p.name} (${type?.labelHe ?? ""}) · אחרי ${formatDistance(p.alongM)} לאורך המסלול`),
+          h("p", { class: "poi-text" }, p.text || type?.sentenceHe || ""),
+          p.text ? h("p", { class: "note" }, sourceLine(p.source, p.article)) : null));
+      })));
   });
   // Where this route is shown: its card, its full screen, or nowhere any more.
   let shown: "card" | "full" | "gone" = "card";
