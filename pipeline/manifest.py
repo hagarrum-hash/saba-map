@@ -21,6 +21,7 @@ ROLES = {
     "places-index.json": "places",
     "pois-index.json": "pois-index",
     "streams.pmtiles": "streams",
+    "hikes.json": "hikes",
     "elevation.pmtiles": "elevation",
     "contours.pmtiles": "contours",
 }

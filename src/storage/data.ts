@@ -3,7 +3,7 @@
 import { NS, dataUrl } from "../config";
 import type { FromWorker, WorkerFile } from "./download.worker";
 
-export type Role = "basemap" | "trails" | "pois" | "pois-index" | "streams" | "trails-index" | "routing" | "places" | "elevation" | "contours";
+export type Role = "basemap" | "trails" | "pois" | "pois-index" | "streams" | "hikes" | "trails-index" | "routing" | "places" | "elevation" | "contours";
 
 export interface ManifestFile {
   name: string;

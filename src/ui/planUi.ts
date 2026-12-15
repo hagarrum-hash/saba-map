@@ -119,6 +119,8 @@ interface PlannedOptions {
   at?: number[];
   /** Ends where it started: no "הלוך וחזור" and no more points. */
   loop?: boolean;
+  /** Where the explanation's text comes from (a ready hike's Wikipedia text). */
+  credit?: string;
   /** The route before the last drag of its line: "בטל שינוי" shows it again. */
   previous?: Planned & { opts: PlannedOptions };
   /** Open straight in full screen (a drag made there). Never passed on. */
@@ -194,6 +196,7 @@ export function showPlanned(
   const sheet = openSheet([
     h("h2", {}, opts.title ?? "המסלול שתכננת"),
     opts.explanation ? h("p", {}, opts.explanation) : null,
+    opts.credit ? h("p", { class: "note" }, opts.credit) : null,
     opts.previous ? button(ICONS.back, "בטל שינוי", () => {
       const p = opts.previous!;
       showPlanned(ms, p.coords, p.lengthM, p.byClass, p.snapM, { ...p.opts, startFull: false });
@@ -216,7 +219,7 @@ export function showPlanned(
       opts.outAndBack || opts.loop ? null : button(ICONS.routes, "הלוך וחזור באותה דרך", () => {
         const back = [...coords].reverse();
         showPlanned(ms, [...coords, ...back.slice(1)], lengthM * 2, byClass.map((m) => m * 2), snapM,
-          { title: `${opts.title ?? "המסלול"} (הלוך וחזור)`, explanation: opts.explanation, outAndBack: true,
+          { title: `${opts.title ?? "המסלול"} (הלוך וחזור)`, explanation: opts.explanation, credit: opts.credit, outAndBack: true,
             waypoints: opts.waypoints, at: opts.at });
       }, "btn btn-small"),
       saveBtn),
@@ -251,6 +254,7 @@ export function showPlanned(
       waypoints: next,
       at: r.at,
       explanation: "המסלול שונה בגרירה.",
+      credit: undefined, // the text it credited is gone
       loop: opts.loop || closesLoop(next),
       previous: { coords, lengthM, byClass, snapM, opts: { ...opts, startFull: false } },
       startFull: shown === "full",

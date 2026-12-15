@@ -129,7 +129,8 @@ class RelationPass(osmium.SimpleHandler):
         self.rels[r.id] = {
             "tags": {k: t.get(k) for k in (
                 "network", "osmc:symbol", "colour", "name", "name:he",
-                "name:en", "ref") if t.get(k)},
+                "name:en", "ref", "wikipedia", "wikidata", "description",
+                "description:he") if t.get(k)},
             "ways": [m.ref for m in r.members if m.type == "w"],
             "children": [m.ref for m in r.members if m.type == "r"],
         }

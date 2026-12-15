@@ -43,6 +43,8 @@ export async function openRoutes(ms: MapScreen): Promise<void> {
     h("p", { class: "note" }, "לוחצים על המקום שממנו יוצאים ועל המקום שאליו רוצים להגיע, והמפה מציעה מסלול בשבילים. עובד גם בלי אינטרנט."),
     button(ICONS.gps, "חפש מקום", () => { screen.close(); openPlaceSearch(ms); }, "btn btn-primary"),
     h("p", { class: "note" }, "כותבים שם של מקום, ומקבלים מסלול אליו מהמקום שלך. עובד גם בלי אינטרנט."),
+    button(ICONS.routes, "טיולים מוכנים", () => { screen.close(); void import("./hikesUi").then((m) => m.openHikes(ms)); }, "btn btn-primary"),
+    h("p", { class: "note" }, "שבילים מסומנים קרובים, עם אורך ותיאור. בוחרים אחד ויוצאים לדרך."),
   ];
   // Grandpa's own Claude app (free on his subscription): its answer has a link
   // that opens the route here (linkOpen.ts). On Android the WebView hands the

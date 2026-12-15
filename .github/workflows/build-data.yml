@@ -63,11 +63,12 @@ jobs:
         id: have
         run: |
           complete=true
-          for f in basemap.pmtiles trails.pmtiles pois.pmtiles routing.bin elevation.pmtiles contours.pmtiles trails-index.json places-index.json pois-index.json streams.pmtiles; do
+          for f in basemap.pmtiles trails.pmtiles pois.pmtiles routing.bin elevation.pmtiles contours.pmtiles trails-index.json places-index.json pois-index.json streams.pmtiles hikes.json; do
             if [ ! -f "public/data/$f" ] && [ ! -f "public/data/$f.zip" ]; then complete=false; echo "missing: $f"; fi
           done
           # A file whose build recipe changed (VERSION in pipeline/build.sh).
-          for f in routing.bin pois.pmtiles pois-index.json; do
+          # Every file with a VERSION in pipeline/build.sh.
+          for f in $(grep -oP 'declare -A VERSION=\(\K.*(?=\))' pipeline/build.sh | grep -oP '\[\K[^]]+'); do
             want=$(grep -oP "\\[$f\\]=\\K[0-9]+" pipeline/build.sh || echo 1)
             have=$(cat "public/data/.versions/$f" 2>/dev/null || echo 1)
             if [ "$want" != "$have" ]; then complete=false; echo "outdated: $f ($have -> $want)"; fi
