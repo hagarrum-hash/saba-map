@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Extract points of interest (CLAUDE.md 6.3): at most 8 kinds.
+"""Extract points of interest (CLAUDE.md 6.3): the kinds in poi_kinds.py.
 
 Run:  python pipeline/pois.py INPUT.osm.pbf OUTDIR [--bbox W,S,E,N]
-Writes OUTDIR/pois.geojson (newline-delimited features) with kind, name, ele.
+Writes OUTDIR/pois.geojson (newline-delimited features) with kind, name, ele,
+and for wiki.py: desc (the OSM description, Hebrew only), wp (Hebrew
+Wikipedia title) and wd (Wikidata id).
 Areas (for example a parking lot drawn as a polygon) become a point at the
 average of their nodes.
 """
@@ -16,29 +18,7 @@ from pathlib import Path
 
 import osmium
 
-# Must match POI_ORDER in src/legend.ts.
-def poi_kind(tags) -> str | None:
-    natural = tags.get("natural")
-    tourism = tags.get("tourism")
-    amenity = tags.get("amenity")
-    historic = tags.get("historic")
-    if natural == "spring":
-        return "spring"
-    if tourism == "viewpoint":
-        return "viewpoint"
-    if amenity == "drinking_water":
-        return "drinking_water"
-    if amenity == "parking":
-        return "parking"
-    if natural == "peak":
-        return "peak"
-    if natural == "cave_entrance":
-        return "cave"
-    if historic in ("archaeological_site", "ruins"):
-        return "ruins"
-    if tourism in ("camp_site", "picnic_site"):
-        return "camp"
-    return None
+from poi_kinds import description, poi_kind, wiki_refs  # noqa: E402
 
 
 def parse_ele(v: str | None) -> int | None:
@@ -72,6 +52,14 @@ class Pois(osmium.SimpleHandler):
             ele = parse_ele(tags.get("ele"))
             if ele is not None:
                 props["ele"] = ele
+        desc = description(tags)
+        if desc:
+            props["desc"] = desc
+        wp, wd = wiki_refs(tags)
+        if wp:
+            props["wp"] = wp
+        if wd:
+            props["wd"] = wd
         # Private parking clutters the map and is of no use on a hike.
         if kind == "parking" and tags.get("access") in ("private", "no", "customers"):
             return
@@ -87,7 +75,7 @@ class Pois(osmium.SimpleHandler):
 
     def way(self, w) -> None:
         kind = poi_kind(w.tags)
-        if not kind or kind in ("spring", "peak", "cave", "drinking_water"):
+        if not kind or kind in ("spring", "peak", "cave", "drinking_water", "waterfall", "well", "tower"):
             return
         pts = [(n.lon, n.lat) for n in w.nodes if n.location.valid()]
         if not pts:

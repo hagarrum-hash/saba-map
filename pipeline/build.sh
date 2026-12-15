@@ -20,7 +20,7 @@ mkdir -p "$OUT" "$WORK"
 
 # Bump a version here when the way a file is built changes: the next
 # incremental build then rebuilds that file only.
-declare -A VERSION=([routing.bin]=2)
+declare -A VERSION=([routing.bin]=2 [pois.pmtiles]=2 [pois-index.json]=1)
 
 # need FILE: true when FILE (or its served .zip copy) must be built.
 need() {
@@ -48,7 +48,7 @@ print(sorted(keys)[-1])')
   echo "$BUILD" | sed -E 's/^([0-9]{4})([0-9]{2})([0-9]{2}).*/\1-\2-\3/' > "$WORK/basemap-date"
 fi
 
-OSM_FILES="trails.pmtiles pois.pmtiles routing.bin places-index.json trails-index.json"
+OSM_FILES="trails.pmtiles pois.pmtiles pois-index.json streams.pmtiles routing.bin places-index.json trails-index.json"
 osm_needed=0
 for f in $OSM_FILES; do if need "$f"; then osm_needed=1; fi; done
 if [ "$osm_needed" = 1 ]; then
@@ -75,12 +75,23 @@ if need trails.pmtiles || need trails-index.json; then
   cp "$WORK/trails-index.json" "$OUT/trails-index.json"
 fi
 
-if need pois.pmtiles; then
-  echo "== Points of interest"
+if need pois.pmtiles || need pois-index.json; then
+  echo "== Points of interest, with texts from OSM and Hebrew Wikipedia"
   python3 pipeline/pois.py "$WORK/israel.osm.pbf" "$WORK" --bbox="$BBOX"
+  python3 pipeline/wiki.py "$WORK/pois.geojson" "$OUT" --bbox="$BBOX"
   rm -f "$OUT/pois.pmtiles.zip"
   tippecanoe -o "$OUT/pois.pmtiles" -l pois -Z12 -z15 -r1 \
     --no-feature-limit --no-tile-size-limit --force "$WORK/pois.geojson"
+  built pois.pmtiles
+  built pois-index.json
+fi
+
+if need streams.pmtiles; then
+  echo "== Streams and rivers (the basemap has none below zoom 13)"
+  python3 pipeline/streams.py "$WORK/israel.osm.pbf" "$WORK" --bbox="$BBOX"
+  rm -f "$OUT/streams.pmtiles.zip"
+  tippecanoe -o "$OUT/streams.pmtiles" -l streams -Z11 -z14 \
+    --no-feature-limit --no-tile-size-limit --force "$WORK/streams.geojson"
 fi
 
 if need routing.bin; then

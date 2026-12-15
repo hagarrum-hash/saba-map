@@ -19,6 +19,8 @@ ROLES = {
     "trails-index.json": "trails-index",
     "routing.bin": "routing",
     "places-index.json": "places",
+    "pois-index.json": "pois-index",
+    "streams.pmtiles": "streams",
     "elevation.pmtiles": "elevation",
     "contours.pmtiles": "contours",
 }
