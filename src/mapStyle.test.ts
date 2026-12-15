@@ -46,6 +46,10 @@ describe("map style", () => {
     expect(layer("water_stream").minzoom).toBe(11);
     expect(layer("water_stream").paint["line-color"]).toBe(STREAM.hex);
     expect(STREAM.hex).not.toBe(TRAIL_COLORS.blue.hex); // never taken for a blue trail
+    // Wide enough for an elderly eye, already at zoom 11.
+    const w = layer("water_stream").paint["line-width"];
+    expect(w[w.indexOf(11, 3) + 1]).toBeGreaterThanOrEqual(1.5);
+    expect(w[w.indexOf(14, 3) + 1]).toBeGreaterThanOrEqual(3);
     expect(layer("water_waterway_label").minzoom).toBe(12);
     expect(layer("water_waterway_label").paint["text-color"]).toBe(STREAM.text);
     expect(layer("roads_labels_minor").minzoom).toBe(13);

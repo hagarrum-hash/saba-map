@@ -101,7 +101,7 @@ function simplifyBasemap(src: LayerSpecification[]): LayerSpecification[] {
     // Streams from zoom 11 (the basemap waits for 14 and draws a hairline).
     if (l.id === "water_stream") {
       l.minzoom = 11;
-      l.paint = { "line-color": STREAM.hex, "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1, 14, 2.5, 17, 4] };
+      l.paint = { "line-color": STREAM.hex, "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1.5, 14, 3, 17, 4.5] };
     }
     if (l.id === "water_waterway_label") {
       l.minzoom = 12;

@@ -156,6 +156,8 @@ export async function createMapScreen(
     maxBounds: [[w - pad, s - pad], [e + pad, n + pad]],
     minZoom: 6,
     maxZoom: 18,
+    // A trembling finger: up to 8 px is still a tap or a hold, not a pan.
+    clickTolerance: 8,
     // The map always points north (8.1).
     dragRotate: false,
     touchPitch: false,
@@ -369,12 +371,18 @@ export async function createMapScreen(
   }
 
   // Dragging the route line: press and hold, then move and let go.
-  const HOLD_MS = 500, STILL_PX = 8;
+  // STILL_PX matches the map's clickTolerance: a trembling finger is still a
+  // hold. A release closer than DROP_PX to where the line lifted is no edit.
+  const HOLD_MS = 500, STILL_PX = 8, DROP_PX = 12;
   let routeDrag: ((grab: LonLat, drop: LonLat) => void) | null = null;
-  let press: { timer: number; x: number; y: number; grab: LonLat } | null = null;
-  let lifted: { grab: LonLat; last: LonLat } | null = null;
+  let press: { timer: number; x: number; y: number; grab: LonLat; id: number } | null = null;
+  let lifted: { grab: LonLat; last: LonLat; id: number; x: number; y: number; lastPt: { x: number; y: number } } | null = null;
   let swallowClick = false;
-  const dragPoint = (p: LonLat | null) => setMeasure(p ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }] : []);
+  // While lifted: a dashed line from where it was grabbed to the finger, and a dot.
+  const dragShow = (grab: LonLat | null, at?: LonLat) => setMeasure(!grab || !at ? [] : [
+    { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [grab, at] } },
+    { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: at } },
+  ]);
   function onRouteLine(pt: { x: number; y: number }): boolean {
     const layers = ["my-route", "my-route-casing"].filter((id) => map.getLayer(id));
     const r = 7;
@@ -389,7 +397,7 @@ export async function createMapScreen(
     const { grab, last } = lifted;
     lifted = null;
     map.dragPan.enable();
-    dragPoint(null);
+    dragShow(null);
     // The release may also count as a click: it must not open a trail card.
     swallowClick = true;
     setTimeout(() => { swallowClick = false; }, 400);
@@ -406,36 +414,46 @@ export async function createMapScreen(
     return { pt, ll: [ll.lng, ll.lat] as LonLat };
   };
   container.addEventListener("pointerdown", (e) => {
+    // Another finger (a pinch), or a release that never came: never an edit.
+    if (lifted) { endLift(false); return; }
     if (e.isPrimary) pointers.clear(); // a new gesture: no stale fingers
     pointers.add(e.pointerId);
     cancelPress();
-    if (pointers.size !== 1 || !routeDrag || lifted) return; // two fingers: zoom
+    if (pointers.size !== 1 || !routeDrag) return; // two fingers: zoom
+    if (e.pointerType === "mouse" && e.button !== 0) return; // left button only
     const { pt, ll } = at(e);
     if (!onRouteLine(pt)) return;
+    const id = e.pointerId;
     press = {
-      x: pt.x, y: pt.y, grab: ll,
+      x: pt.x, y: pt.y, grab: ll, id,
       timer: window.setTimeout(() => {
         press = null;
-        lifted = { grab: ll, last: ll };
+        lifted = { grab: ll, last: ll, id, x: pt.x, y: pt.y, lastPt: pt };
         map.dragPan.disable();
-        navigator.vibrate?.(30);
-        dragPoint(ll);
+        navigator.vibrate?.(40);
+        dragShow(ll, ll);
+        toast("גררו את הקו למקום החדש, ושחררו.", 4000);
       }, HOLD_MS),
     };
   });
   window.addEventListener("pointermove", (e) => {
-    if (press) {
+    if (press && e.pointerId === press.id) {
       const { pt } = at(e);
       if (Math.hypot(pt.x - press.x, pt.y - press.y) > STILL_PX) cancelPress();
-    } else if (lifted) {
-      lifted.last = at(e).ll;
-      dragPoint(lifted.last);
+    } else if (lifted && e.pointerId === lifted.id) {
+      const { pt, ll } = at(e);
+      lifted.last = ll;
+      lifted.lastPt = pt;
+      dragShow(lifted.grab, ll);
     }
   });
   window.addEventListener("pointerup", (e) => {
     pointers.delete(e.pointerId);
-    cancelPress();
-    endLift(true);
+    if (press && e.pointerId === press.id) cancelPress();
+    if (lifted && e.pointerId === lifted.id) {
+      const moved = Math.hypot(lifted.lastPt.x - lifted.x, lifted.lastPt.y - lifted.y);
+      endLift(moved >= DROP_PX);
+    }
   });
   window.addEventListener("pointercancel", (e) => {
     pointers.delete(e.pointerId);
@@ -451,6 +469,9 @@ export async function createMapScreen(
   let clickHandler: ((p: LonLat) => void) | null = null;
   map.on("click", (ev) => {
     if (swallowClick) return;
+    // A short press on the draggable route line: no trail card, which would
+    // close the route's card and erase the route.
+    if (routeDrag && !clickHandler && onRouteLine(ev.point)) return;
     if (clickHandler) clickHandler([ev.lngLat.lng, ev.lngLat.lat]);
     else if (howFar) onHowFarClick(ev);
     // Full map (the route, navigation): a tap only moves the map. A card

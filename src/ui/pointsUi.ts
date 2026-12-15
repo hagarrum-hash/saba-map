@@ -58,7 +58,8 @@ export function mountPointsLayer(ms: MapScreen): void {
           toast(r.reason === "far" ? "אחת הנקודות רחוקה מכל שביל או דרך במפה." : "אין דרך שמחברת לנקודה הזו בשבילים שבמפה.", 7000, "toast-warn");
           return;
         }
-        showPlanned(ms, r.coords, r.lengthM, r.byClass, r.snapM, { title: `מסלול אל ${p.name}` });
+        showPlanned(ms, r.coords, r.lengthM, r.byClass, r.snapM,
+          { title: `מסלול אל ${p.name}`, waypoints: [[f.lon, f.lat], [p.lon, p.lat]], at: r.at });
       }, "btn btn-primary");
       openSheet([...lines, planHere]);
     })();

@@ -26,7 +26,8 @@ function getAssistant(ms: MapScreen): Assistant {
     heights: ms.heights,
   }, (r) => {
     document.querySelectorAll(".screen").forEach((el) => el.remove());
-    showPlanned(ms, r.coords, r.lengthM, r.byClass, r.snapM, { title: r.title, explanation: r.explanation, outAndBack: r.outAndBack });
+    showPlanned(ms, r.coords, r.lengthM, r.byClass, r.snapM,
+      { title: r.title, explanation: r.explanation, outAndBack: r.outAndBack, waypoints: r.waypoints, at: r.at });
   });
   return assistant;
 }

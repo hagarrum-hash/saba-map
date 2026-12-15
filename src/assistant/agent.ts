@@ -42,10 +42,15 @@ export interface AssistantDeps {
 
 export interface ShownRoute {
   coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[]; outAndBack: boolean;
+  /** The stops (the way out's, for out and back) and where each is in coords. */
+  waypoints: LonLat[]; at: number[];
   title: string; explanation: string;
 }
 
-interface Planned { coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[]; outAndBack: boolean }
+interface Planned {
+  coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[]; outAndBack: boolean;
+  waypoints: LonLat[]; at: number[];
+}
 
 type Tool = Anthropic.Beta.Messages.BetaTool;
 const obj = (properties: Record<string, unknown>, required: string[]) =>
@@ -193,7 +198,8 @@ export class Assistant {
           byClass = byClass.map((m) => m * 2);
         }
         const id = `r${++this.counter}`;
-        this.planned.set(id, { coords, lengthM, byClass, snapM: r.snapM, outAndBack: !!input.out_and_back });
+        this.planned.set(id, { coords, lengthM, byClass, snapM: r.snapM, outAndBack: !!input.out_and_back,
+          waypoints: wps.map((w) => [w.lon, w.lat] as LonLat), at: r.at });
         const prof = this.deps.heights ? await profileOf(this.deps.heights, coords) : null;
         return {
           route_id: id,

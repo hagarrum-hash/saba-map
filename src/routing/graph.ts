@@ -387,7 +387,9 @@ export class Planner {
 }
 
 export type RouteResult =
-  | { ok: true; coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[] }
+  | { ok: true; coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[];
+      /** Where each of the given points is in `coords` (an index). */
+      at: number[] }
   | { ok: false; reason: "far" | "no-connection"; index: number };
 
 /** Route through the given points in order (at least two). */
@@ -412,6 +414,7 @@ export function planRoute(planner: Planner, points: LonLat[], maxSnapM = 600): R
     snaps.push(s);
   }
   const coords: LonLat[] = [];
+  const at = [0];
   const byClass = [0, 0, 0, 0, 0];
   let lengthM = 0;
   for (let i = 0; i < snaps.length - 1; i++) {
@@ -423,8 +426,9 @@ export function planRoute(planner: Planner, points: LonLat[], maxSnapM = 600): R
     }
     leg.byClass.forEach((m, k) => (byClass[k] += m));
     lengthM += leg.lengthM;
+    at.push(coords.length - 1);
   }
-  return { ok: true, coords, lengthM, byClass, snapM: snaps.map((s) => s.dist) };
+  return { ok: true, coords, lengthM, byClass, snapM: snaps.map((s) => s.dist), at };
 }
 
 /** Write a graph in the pipeline's binary format (used by tests). */

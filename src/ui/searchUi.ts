@@ -73,6 +73,6 @@ async function routeTo(ms: MapScreen, m: Match): Promise<void> {
     return;
   }
   showPlanned(ms, r.coords, r.lengthM, r.byClass, r.snapM,
-    { title: `מסלול אל ${m.name}`, waypoints: [[fix.lon, fix.lat], end] });
+    { title: `מסלול אל ${m.name}`, waypoints: [[fix.lon, fix.lat], end], at: r.at });
 }
 

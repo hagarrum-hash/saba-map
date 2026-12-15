@@ -97,7 +97,7 @@ export function planRouteScreen(ms: MapScreen, to?: { end: LonLat; name: string 
     }
     end();
     showPlanned(ms, result.coords, result.lengthM, result.byClass, result.snapM,
-      to ? { title: `מסלול אל ${to.name}`, waypoints: [...points] } : { waypoints: [...points] });
+      to ? { title: `מסלול אל ${to.name}`, waypoints: [...points], at: result.at } : { waypoints: [...points], at: result.at });
   }
   if (to) setMarkers(ms, [to.end]);
 }
@@ -109,8 +109,11 @@ interface PlannedOptions {
   title?: string;
   explanation?: string;
   outAndBack?: boolean;
-  /** The points the route goes through, when known: the card can then add more. */
+  /** The points the route goes through, when known: the card can then add
+   *  more, and a drag of the line keeps them. Out and back: the way out's. */
   waypoints?: LonLat[];
+  /** Where the route planner put each waypoint in the (outward) coords. */
+  at?: number[];
   /** Ends where it started: no "הלוך וחזור" and no more points. */
   loop?: boolean;
   /** The route before the last drag of its line: "בטל שינוי" shows it again. */
@@ -119,7 +122,7 @@ interface PlannedOptions {
   startFull?: boolean;
 }
 
-interface Planned { coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[] }
+interface Planned { coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[]; at?: number[] }
 
 /** Show a planned route on the map with its card (also used by the assistant). */
 export function showPlanned(
@@ -181,6 +184,7 @@ export function showPlanned(
     climbNote,
     chartHost,
     ...notes,
+    ms.router ? h("p", { class: "note" }, "לשינוי המסלול: לחיצה ארוכה על הקו הצהוב, ואז גרירה.") : null,
     button(ICONS.go, "צא לדרך", () => { closeSheet(); void startNavigation(ms, route); }, "btn btn-primary"),
     button(ICONS.map, "הצג במסך מלא", () => fullView(), "btn"),
     // On its own line: three buttons in one row are too narrow for big text.
@@ -192,7 +196,8 @@ export function showPlanned(
       opts.outAndBack || opts.loop ? null : button(ICONS.routes, "הלוך וחזור באותה דרך", () => {
         const back = [...coords].reverse();
         showPlanned(ms, [...coords, ...back.slice(1)], lengthM * 2, byClass.map((m) => m * 2), snapM,
-          { title: `${opts.title ?? "המסלול"} (הלוך וחזור)`, explanation: opts.explanation, outAndBack: true });
+          { title: `${opts.title ?? "המסלול"} (הלוך וחזור)`, explanation: opts.explanation, outAndBack: true,
+            waypoints: opts.waypoints, at: opts.at });
       }, "btn btn-small"),
       saveBtn),
   ].filter(Boolean) as Node[], { onClose: () => { ms.setRoute(null); ms.setRouteDrag(null); if (shown === "card") shown = "gone"; } });
@@ -201,11 +206,12 @@ export function showPlanned(
   /** Press, hold and drag the line: the route goes through the new place. */
   const onDrag = async (grab: LonLat, drop: LonLat) => {
     const { out, wps } = editWaypoints(coords, opts.waypoints, !!opts.outAndBack);
-    const next = insertVia(out, wps, grab, drop);
+    const next = insertVia(out, wps, grab, drop, opts.waypoints ? opts.at : [0, out.length - 1]);
     if (next.length > MAX_POINTS) {
       toast(`אפשר עד ${MAX_POINTS} נקודות במסלול. המסלול לא השתנה.`, 7000, "toast-warn");
       return;
     }
+    toast("מחשב את המסלול החדש...", 3000);
     const r = await ms.router!.route(next);
     if (shown === "gone" || isNavigating()) return; // closed, or another route came
     if (!r.ok) {
@@ -223,6 +229,7 @@ export function showPlanned(
     showPlanned(ms, c, len, bc, r.snapM, {
       ...opts,
       waypoints: next,
+      at: r.at,
       explanation: "המסלול שונה בגרירה.",
       loop: opts.loop || closesLoop(next),
       previous: { coords, lengthM, byClass, snapM, opts: { ...opts, startFull: false } },
@@ -331,7 +338,7 @@ function addPoints(ms: MapScreen, start: LonLat[], first: Planned, orig: Planned
       ms.setClickHandler((q) => void extend(q, false));
       return;
     }
-    stack.push({ points, route: { coords: r.coords, lengthM: r.lengthM, byClass: r.byClass, snapM: r.snapM } });
+    stack.push({ points, route: { coords: r.coords, lengthM: r.lengthM, byClass: r.byClass, snapM: r.snapM, at: r.at } });
     if (closing) finish();
     else show();
   }
@@ -345,7 +352,7 @@ function addPoints(ms: MapScreen, start: LonLat[], first: Planned, orig: Planned
     // Nothing added: the card as it was. Otherwise the route changed, so the
     // old title and explanation (a place, Claude's stops) no longer fit.
     const opts: PlannedOptions = stack.length === 1 ? orig
-      : { title: loop ? "מסלול מעגלי" : undefined, waypoints: points, loop };
+      : { title: loop ? "מסלול מעגלי" : undefined, waypoints: points, at: route.at, loop };
     showPlanned(ms, route.coords, route.lengthM, route.byClass, route.snapM, opts);
   }
 }

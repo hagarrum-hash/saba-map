@@ -76,6 +76,20 @@ describe("routing graph", () => {
     expect(r.coords.some(([x, y]) => Math.abs(x - 35.395) < 1e-4 && Math.abs(y - 32.685) < 1e-4)).toBe(true);
   });
 
+  it("says where each point is along the route", () => {
+    const g = net();
+    const pts: [number, number][] = [[35.381, 32.69], [35.395, 32.685], [35.399, 32.69]];
+    const r = planRoute(new Planner(g), pts);
+    if (!r.ok) throw new Error("no route");
+    expect(r.at).toHaveLength(3);
+    expect(r.at[0]).toBe(0);
+    expect(r.at[2]).toBe(r.coords.length - 1);
+    expect(r.at[1]).toBeGreaterThan(0);
+    expect(r.at[1]).toBeLessThan(r.coords.length - 1);
+    const [lon, lat] = r.coords[r.at[1]];
+    expect(Math.hypot((lon - 35.395) * 94_000, (lat - 32.685) * 111_000)).toBeLessThan(400);
+  });
+
   it("works when both points are on the same way, in either direction", () => {
     const g = net();
     const p = new Planner(g);

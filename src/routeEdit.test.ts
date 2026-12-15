@@ -35,6 +35,26 @@ describe("dragging the route line", () => {
     expect(insertVia(coords, [a, b, c, a], coords[28], drop)).toEqual([a, b, c, drop, a]);
   });
 
+  it("a grab in the middle of a long straight part goes in that part's leg", () => {
+    // A loop: 375 m east, 65 m north, back west beside the way out, south home.
+    const A: LonLat = [35.000, 32.7], B: LonLat = [35.004, 32.7], C: LonLat = [35.000, 32.7006];
+    const coords: LonLat[] = [A, B, [35.004, 32.7006], C, A];
+    const drop: LonLat = [35.002, 32.703];
+    // Grabbed on the way back (B to C), nearer the far vertex C.
+    const grab: LonLat = [35.0015, 32.7006];
+    expect(insertVia(coords, [A, B, C, A], grab, drop)).toEqual([A, B, drop, C, A]);
+    expect(insertVia(coords, [A, B, C, A], grab, drop, [0, 1, 3, 4])).toEqual([A, B, drop, C, A]);
+  });
+
+  it("uses where the route planner put each point, when known", () => {
+    const coords = line(0, 20);
+    // The second point was tapped 500 m off the path; the planner put it at index 12.
+    const wps: LonLat[] = [coords[0], [35.008, 32.705], coords[20]];
+    const drop: LonLat = [35.010, 32.702];
+    expect(insertVia(coords, wps, coords[10], drop, [0, 12, 20])).toEqual([wps[0], drop, wps[1], wps[2]]);
+    expect(insertVia(coords, wps, coords[14], drop, [0, 12, 20])).toEqual([wps[0], wps[1], drop, wps[2]]);
+  });
+
   it("out and back: only the way out is edited", () => {
     const out = line(0, 12);
     const coords = [...out, ...[...out].reverse().slice(1)];

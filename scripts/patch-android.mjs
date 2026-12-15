@@ -3,6 +3,7 @@
 //  - icons and the white notification icon from native/android-res
 //  - notification texts for background location (Hebrew)
 //  - sabamap:// links open the app
+//  - vibration (navigation's off-route alert, lifting the route line)
 //  - versionCode from the build number, so each APK installs over the last
 import { cp, readFile, writeFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -49,6 +50,17 @@ if (!manifest.includes('android:scheme="sabamap"')) {
   const at = manifest.indexOf("</activity>");
   if (at < 0) throw new Error("AndroidManifest.xml: no </activity> to add the link filter to");
   manifest = manifest.slice(0, at) + filter + "        " + manifest.slice(at);
+  await writeFile(manifestPath, manifest);
+}
+
+// navigator.vibrate does nothing in the app without this permission: the
+// off-route alert would be silent on a phone in the pocket.
+manifest = await readFile(manifestPath, "utf-8");
+if (!manifest.includes("android.permission.VIBRATE")) {
+  const at = manifest.indexOf("<application");
+  if (at < 0) throw new Error("AndroidManifest.xml: no <application> to put the vibrate permission before");
+  manifest = manifest.slice(0, at) + '<uses-permission android:name="android.permission.VIBRATE" />
+    ' + manifest.slice(at);
   await writeFile(manifestPath, manifest);
 }
 

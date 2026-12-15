@@ -44,7 +44,7 @@ export const UNMARKED = { hex: "#6E6E6E", labelHe: "שביל לא מסומן" };
 
 /** Streams: a light sky blue, never the blue of a blue-marked trail, with
  *  names in dark blue. Blue stays clear with red/green colour blindness. */
-export const STREAM = { hex: "#29A8E0", text: "#01579B", labelHe: "נחל" };
+export const STREAM = { hex: "#0288D1", text: "#01579B", labelHe: "נחל" };
 
 /** Cemeteries: grey, not the green of parks, so they are a landmark. */
 export const CEMETERY = { hex: "#BDBDBD", labelHe: "בית קברות" };

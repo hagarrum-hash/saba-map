@@ -127,7 +127,8 @@ export async function handleLink(ms: MapScreen, url: string): Promise<boolean> {
       title: linkTitle(names, link.back),
       explanation: linkExplanation(names, lengthM, link.km),
       outAndBack: link.back,
-      waypoints: link.back ? undefined : points,
+      waypoints: points, // out and back: the way out's (a drag keeps every stop)
+      at: r.at,
       loop: closesLoop(points),
     });
   } catch (e) {

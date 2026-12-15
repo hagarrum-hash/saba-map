@@ -70,11 +70,59 @@ test("press, hold and drag the route line; undo; a quick pan changes nothing", a
   await expect(length).toHaveText(before);
   await expect(page.getByRole("button", { name: "בטל שינוי" })).toHaveCount(0);
 
-  // Press and hold, then drag: the route goes through the new place.
+  // The card says how to change the route.
+  await expect.soft(page.getByText("לשינוי המסלול: לחיצה ארוכה על הקו הצהוב, ואז גרירה.")).toBeVisible();
+
+  // Press and hold, then let go without moving: nothing changes.
   p = await routeMiddle(page);
   await page.mouse.move(box.x + p.x, box.y + p.y);
   await page.mouse.down();
   await page.waitForTimeout(800);
+  await page.mouse.up();
+  await page.waitForTimeout(1500);
+  await expect.soft(page.getByRole("button", { name: "בטל שינוי" }), "hold and let go in place").toHaveCount(0, { timeout: 1000 });
+
+  // A second finger while the line is lifted (a slow pinch): nothing changes.
+  p = await routeMiddle(page);
+  await page.evaluate(async ({ x, y }) => {
+    const c = (window as any).__map.getCanvasContainer() as HTMLElement;
+    const r = c.getBoundingClientRect();
+    const ev = (type: string, id: number, dx: number, dy: number, primary: boolean) => new PointerEvent(type,
+      { pointerId: id, isPrimary: primary, pointerType: "touch", clientX: r.left + x + dx, clientY: r.top + y + dy, bubbles: true });
+    c.dispatchEvent(ev("pointerdown", 11, 0, 0, true));
+    await new Promise((res) => setTimeout(res, 800));
+    c.dispatchEvent(ev("pointerdown", 12, 60, 40, false));
+    window.dispatchEvent(ev("pointermove", 12, 90, 70, false));
+    window.dispatchEvent(ev("pointermove", 11, -40, -40, true));
+    window.dispatchEvent(ev("pointerup", 11, -40, -40, true));
+    window.dispatchEvent(ev("pointerup", 12, 90, 70, false));
+  }, p);
+  await page.waitForTimeout(1500);
+  await expect.soft(page.getByRole("button", { name: "בטל שינוי" }), "a slow pinch").toHaveCount(0, { timeout: 1000 });
+
+  // The right mouse button never drags the route.
+  p = await routeMiddle(page);
+  await page.mouse.move(box.x + p.x, box.y + p.y);
+  await page.mouse.down({ button: "right" });
+  await page.waitForTimeout(800);
+  await page.mouse.move(box.x + p.x + 70, box.y + p.y - 60, { steps: 8 });
+  await page.mouse.up({ button: "right" });
+  await page.waitForTimeout(1500);
+  await expect.soft(page.getByRole("button", { name: "בטל שינוי" }), "right button").toHaveCount(0, { timeout: 1000 });
+  // Back to the first route if any of these changed it, so the drag below is tested on its own.
+  if (await page.getByRole("button", { name: "בטל שינוי" }).count()) {
+    while (await page.getByRole("button", { name: "בטל שינוי" }).count()) await page.getByRole("button", { name: "בטל שינוי" }).click();
+  }
+  await expect(length).toHaveText(before);
+
+  // Press and hold with a trembling finger, then drag: the line lifts (with a
+  // message) and the route goes through the new place.
+  p = await routeMiddle(page);
+  await page.mouse.move(box.x + p.x, box.y + p.y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + p.x + 5, box.y + p.y + 2, { steps: 3 });
+  await page.waitForTimeout(800);
+  await expect.soft(page.getByText("גררו את הקו למקום החדש, ושחררו.")).toBeVisible({ timeout: 1000 });
   await page.mouse.move(box.x + p.x + 70, box.y + p.y - 60, { steps: 8 });
   await page.mouse.up();
   await expect(page.getByRole("button", { name: "בטל שינוי" })).toBeVisible({ timeout: 60_000 });
@@ -87,4 +135,43 @@ test("press, hold and drag the route line; undo; a quick pan changes nothing", a
   await page.getByRole("button", { name: "בטל שינוי" }).click();
   await expect(length).toHaveText(before);
   await expect(page.getByRole("button", { name: "בטל שינוי" })).toHaveCount(0);
+});
+
+test("dragging a Claude out-and-back route keeps every stop", async ({ page }) => {
+  test.setTimeout(5 * 60_000);
+  await page.goto(APP);
+  await page.getByRole("button", { name: "הבנתי" }).click();
+  await page.getByRole("button", { name: /הורד את המפה/ }).click();
+  await page.getByRole("button", { name: "פתח את המפה" }).click({ timeout: 150_000 });
+  await mapIdle(page);
+  // Start, a stop 1.2 km north (עין דבורה), an end; there and back.
+  await page.evaluate((u) => { void (window as any).__openLink(u); },
+    "sabamap://open?p=32.6895,35.3830&p=32.70000,35.38056&p=32.6870,35.3920&back=1");
+  await expect(page.getByRole("heading", { name: /^מסלול מ-Claude/ })).toBeVisible({ timeout: 90_000 });
+  await page.waitForTimeout(1500);
+  const stopDist = () => page.evaluate(() => {
+    const c = (window as any).__map.getSource("route").serialize().data.features[0].geometry.coordinates as number[][];
+    return Math.min(...c.map(([x, y]) => Math.hypot((x - 35.38056) * 93_800, (y - 32.70000) * 111_000)));
+  });
+  const before = await stopDist();
+  // Grab the line near the start (a fifth of the way out).
+  const p = await page.evaluate(() => {
+    const m = (window as any).__map;
+    const c = m.getSource("route").serialize().data.features[0].geometry.coordinates;
+    const box = m.getCanvas().getBoundingClientRect();
+    for (let i = Math.floor(c.length / 10); i < c.length / 2; i++) {
+      const q = m.project(c[i]);
+      if (q.y > 90 && document.elementFromPoint(box.x + q.x, box.y + q.y) === m.getCanvas()) return { x: q.x, y: q.y };
+    }
+    throw new Error("no free point");
+  });
+  const box = (await page.locator("#map").boundingBox())!;
+  await page.mouse.move(box.x + p.x, box.y + p.y);
+  await page.mouse.down();
+  await page.waitForTimeout(800);
+  await page.mouse.move(box.x + p.x - 40, box.y + p.y - 50, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: "בטל שינוי" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: /ובחזרה/ })).toBeVisible();
+  expect(await stopDist()).toBeLessThanOrEqual(before + 5);
 });
