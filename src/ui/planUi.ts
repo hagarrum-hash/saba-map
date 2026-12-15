@@ -13,6 +13,7 @@ import { isNavigating, startNavigation } from "./routesUi";
 import { showDownload } from "./screens";
 import { profileOf } from "../elevation";
 import { profileChart } from "./profileChart";
+import { editWaypoints, insertVia } from "../routeEdit";
 
 /** Dots on the map for chosen points (also a point a route link could not reach). */
 export function setMarkers(ms: MapScreen, pts: LonLat[]) {
@@ -112,6 +113,10 @@ interface PlannedOptions {
   waypoints?: LonLat[];
   /** Ends where it started: no "הלוך וחזור" and no more points. */
   loop?: boolean;
+  /** The route before the last drag of its line: "בטל שינוי" shows it again. */
+  previous?: Planned & { opts: PlannedOptions };
+  /** Open straight in full screen (a drag made there). Never passed on. */
+  startFull?: boolean;
 }
 
 interface Planned { coords: LonLat[]; lengthM: number; byClass: number[]; snapM: number[] }
@@ -133,6 +138,7 @@ export function showPlanned(
   const xs = coords.map((c) => c[0]), ys = coords.map((c) => c[1]);
   // Fit the route into the part of the map the card does not cover.
   const fit = (sheetEl: HTMLElement) => {
+    if (!sheetEl.isConnected) return; // full screen fits the map itself
     const mapRect = ms.map.getContainer().getBoundingClientRect();
     const covered = Math.max(0, mapRect.bottom - sheetEl.getBoundingClientRect().top);
     const bottom = Math.min(covered + 20, Math.max(0, mapRect.height - 140));
@@ -161,9 +167,15 @@ export function showPlanned(
   const timeLine = h("p", { class: "big" }, `זמן משוער: ${formatDuration(estimateMinutes(lengthM, 0, pace))}. ${marked}`);
   const climbNote = h("p", { class: "note" }, ms.heights ? "מחשב עליות..." : "הזמן לא כולל עליות. בעלייה ייקח יותר.");
   const chartHost = h("div", {});
+  // Where this route is shown: its card, its full screen, or nowhere any more.
+  let shown: "card" | "full" | "gone" = "card";
   const sheet = openSheet([
     h("h2", {}, opts.title ?? "המסלול שתכננת"),
     opts.explanation ? h("p", {}, opts.explanation) : null,
+    opts.previous ? button(ICONS.back, "בטל שינוי", () => {
+      const p = opts.previous!;
+      showPlanned(ms, p.coords, p.lengthM, p.byClass, p.snapM, { ...p.opts, startFull: false });
+    }, "btn btn-small") : null,
     h("p", { class: "number" }, `אורך: ${formatDistance(lengthM)} לאורך המסלול`),
     timeLine,
     climbNote,
@@ -183,20 +195,55 @@ export function showPlanned(
           { title: `${opts.title ?? "המסלול"} (הלוך וחזור)`, explanation: opts.explanation, outAndBack: true });
       }, "btn btn-small"),
       saveBtn),
-  ].filter(Boolean) as Node[], { onClose: () => ms.setRoute(null) });
+  ].filter(Boolean) as Node[], { onClose: () => { ms.setRoute(null); ms.setRouteDrag(null); if (shown === "card") shown = "gone"; } });
   sheet.el.classList.add("sheet-compact");
+
+  /** Press, hold and drag the line: the route goes through the new place. */
+  const onDrag = async (grab: LonLat, drop: LonLat) => {
+    const { out, wps } = editWaypoints(coords, opts.waypoints, !!opts.outAndBack);
+    const next = insertVia(out, wps, grab, drop);
+    if (next.length > MAX_POINTS) {
+      toast(`אפשר עד ${MAX_POINTS} נקודות במסלול. המסלול לא השתנה.`, 7000, "toast-warn");
+      return;
+    }
+    const r = await ms.router!.route(next);
+    if (shown === "gone" || isNavigating()) return; // closed, or another route came
+    if (!r.ok) {
+      toast(r.reason === "far"
+        ? "המקום שגררתם אליו רחוק מכל שביל או דרך במפה. המסלול לא השתנה."
+        : "אין דרך בשבילים שבמפה דרך המקום הזה. המסלול לא השתנה.", 8000, "toast-warn");
+      return;
+    }
+    let c = r.coords, len = r.lengthM, bc = r.byClass;
+    if (opts.outAndBack) { // the way back mirrors the new way out
+      c = [...c, ...[...c].reverse().slice(1)];
+      len *= 2;
+      bc = bc.map((m) => m * 2);
+    }
+    showPlanned(ms, c, len, bc, r.snapM, {
+      ...opts,
+      waypoints: next,
+      explanation: "המסלול שונה בגרירה.",
+      loop: opts.loop || closesLoop(next),
+      previous: { coords, lengthM, byClass, snapM, opts: { ...opts, startFull: false } },
+      startFull: shown === "full",
+    });
+  };
+  if (ms.router) ms.setRouteDrag(onDrag);
 
   /** Only the map and the route, with a narrow bar: "צא לדרך", "חזרה" to this
    *  card, "תפריט" to the regular screen (the route stays drawn). One finger
    *  moves the map, two fingers zoom. A route link ends it (cancelModes). */
   function fullView() {
+    shown = "full";
     closeSheet(); // its close handler clears the route: draw it again
     ms.setRoute(coords);
+    if (ms.router) ms.setRouteDrag(onDrag);
     ms.setFullMap(true);
-    const endFull = () => { ms.setBottom(null); ms.setFullMap(false); };
+    const endFull = () => { shown = "gone"; ms.setRouteDrag(null); ms.setBottom(null); ms.setFullMap(false); };
     ms.setBottom(h("div", { class: "full-bar" },
       button(ICONS.go, "צא לדרך", () => { endFull(); void startNavigation(ms, route); }, "btn btn-primary btn-small"),
-      button(ICONS.back, "חזרה", () => { endFull(); showPlanned(ms, coords, lengthM, byClass, snapM, opts); }, "btn btn-small"),
+      button(ICONS.back, "חזרה", () => { endFull(); showPlanned(ms, coords, lengthM, byClass, snapM, { ...opts, startFull: false }); }, "btn btn-small"),
       button(ICONS.legend, "תפריט", () => endFull(), "btn btn-small")));
     ms.map.resize(); // the map just grew
     ms.map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]],
@@ -220,6 +267,7 @@ export function showPlanned(
       requestAnimationFrame(() => fit(sheet.el));
     });
   }
+  if (opts.startFull) fullView();
   return sheet.el;
 }
 

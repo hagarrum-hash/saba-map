@@ -95,6 +95,8 @@ p { margin: 0.35em 0; }
   font-size: var(--fs-small); font-weight: 700; padding: 6px 10px; border-radius: 10px; text-align: center;
 }
 .zoom { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 10px; }
+/* A card has its own "הצג במסך מלא"; the map's button would close the card. */
+body:has(.sheet) .btn-fullmap { display: none; }
 .btn-zoom { width: 96px; flex-direction: column; gap: 0; padding: 4px; min-height: 80px; font-size: var(--fs-small); background: #fff; }
 
 .legend-strip {

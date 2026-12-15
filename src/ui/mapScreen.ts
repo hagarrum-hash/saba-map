@@ -52,6 +52,10 @@ export interface MapScreen {
   /** Only the map (and the top bar with "חירום"): no zoom buttons, legend or
    *  main buttons. Used by the full-screen route and by navigation. */
   setFullMap: (on: boolean) => void;
+  /** While set, pressing and holding the route line for half a second lifts
+   *  it; where it is let go, `fn` gets the grabbed and the dropped place.
+   *  A plain drag still just moves the map. */
+  setRouteDrag: (fn: ((grab: LonLat, drop: LonLat) => void) | null) => void;
   /** In full map: show the zoom buttons anyway (navigation's "כפתורים"). */
   setZoomButtons: (on: boolean) => void;
   /** "איפה אני?": center on Grandpa's position. */
@@ -364,8 +368,89 @@ export async function createMapScreen(
     return best;
   }
 
+  // Dragging the route line: press and hold, then move and let go.
+  const HOLD_MS = 500, STILL_PX = 8;
+  let routeDrag: ((grab: LonLat, drop: LonLat) => void) | null = null;
+  let press: { timer: number; x: number; y: number; grab: LonLat } | null = null;
+  let lifted: { grab: LonLat; last: LonLat } | null = null;
+  let swallowClick = false;
+  const dragPoint = (p: LonLat | null) => setMeasure(p ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }] : []);
+  function onRouteLine(pt: { x: number; y: number }): boolean {
+    const layers = ["my-route", "my-route-casing"].filter((id) => map.getLayer(id));
+    const r = 7;
+    return layers.length > 0 && map.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers }).length > 0;
+  }
+  function cancelPress() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  }
+  function endLift(drop: boolean) {
+    if (!lifted) return;
+    const { grab, last } = lifted;
+    lifted = null;
+    map.dragPan.enable();
+    dragPoint(null);
+    // The release may also count as a click: it must not open a trail card.
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 400);
+    if (drop) routeDrag?.(grab, last);
+  }
+  // Pointer events, not map events: the map sends no mouse or touch moves
+  // while it pans, and a pan must cancel the hold.
+  const container = map.getCanvasContainer();
+  const pointers = new Set<number>();
+  const at = (e: PointerEvent) => {
+    const r = container.getBoundingClientRect();
+    const pt = { x: e.clientX - r.left, y: e.clientY - r.top };
+    const ll = map.unproject([pt.x, pt.y]);
+    return { pt, ll: [ll.lng, ll.lat] as LonLat };
+  };
+  container.addEventListener("pointerdown", (e) => {
+    if (e.isPrimary) pointers.clear(); // a new gesture: no stale fingers
+    pointers.add(e.pointerId);
+    cancelPress();
+    if (pointers.size !== 1 || !routeDrag || lifted) return; // two fingers: zoom
+    const { pt, ll } = at(e);
+    if (!onRouteLine(pt)) return;
+    press = {
+      x: pt.x, y: pt.y, grab: ll,
+      timer: window.setTimeout(() => {
+        press = null;
+        lifted = { grab: ll, last: ll };
+        map.dragPan.disable();
+        navigator.vibrate?.(30);
+        dragPoint(ll);
+      }, HOLD_MS),
+    };
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (press) {
+      const { pt } = at(e);
+      if (Math.hypot(pt.x - press.x, pt.y - press.y) > STILL_PX) cancelPress();
+    } else if (lifted) {
+      lifted.last = at(e).ll;
+      dragPoint(lifted.last);
+    }
+  });
+  window.addEventListener("pointerup", (e) => {
+    pointers.delete(e.pointerId);
+    cancelPress();
+    endLift(true);
+  });
+  window.addEventListener("pointercancel", (e) => {
+    pointers.delete(e.pointerId);
+    cancelPress();
+    endLift(false);
+  });
+  map.on("movestart", () => cancelPress()); // any pan or zoom is not a hold
+  const setRouteDrag = (fn: ((grab: LonLat, drop: LonLat) => void) | null) => {
+    routeDrag = fn;
+    if (!fn) { cancelPress(); endLift(false); }
+  };
+
   let clickHandler: ((p: LonLat) => void) | null = null;
   map.on("click", (ev) => {
+    if (swallowClick) return;
     if (clickHandler) clickHandler([ev.lngLat.lng, ev.lngLat.lat]);
     else if (howFar) onHowFarClick(ev);
     // Full map (the route, navigation): a tap only moves the map. A card
@@ -422,7 +507,9 @@ export async function createMapScreen(
     },
     setTopPanel,
     setClickHandler,
+    setRouteDrag,
     cancelModes: () => {
+      setRouteDrag(null);
       setClickHandler(null);
       setTopPanel(null);
       endHowFar(); // also clears the markers of a half-done plan
