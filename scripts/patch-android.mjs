@@ -59,8 +59,7 @@ manifest = await readFile(manifestPath, "utf-8");
 if (!manifest.includes("android.permission.VIBRATE")) {
   const at = manifest.indexOf("<application");
   if (at < 0) throw new Error("AndroidManifest.xml: no <application> to put the vibrate permission before");
-  manifest = manifest.slice(0, at) + '<uses-permission android:name="android.permission.VIBRATE" />
-    ' + manifest.slice(at);
+  manifest = manifest.slice(0, at) + '<uses-permission android:name="android.permission.VIBRATE" />\n    ' + manifest.slice(at);
   await writeFile(manifestPath, manifest);
 }
 
