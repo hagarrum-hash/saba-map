@@ -6,7 +6,7 @@ import { MY_POINT } from "../legend";
 import { addPoint, deletePoint, listPoints } from "../points";
 import { button, h, ICONS, openSheet, promptDialog, toast } from "./dom";
 import { addSvgImage, type MapScreen } from "./mapScreen";
-import { showPlanned } from "./planUi";
+import { planFromMe } from "./poiCard";
 
 export function mountPointsLayer(ms: MapScreen): void {
   const map = ms.map;
@@ -47,20 +47,8 @@ export function mountPointsLayer(ms: MapScreen): void {
         const d = airDistanceM([fix.lon, fix.lat], [p.lon, p.lat]);
         lines.push(h("p", { class: "big" }, `בקו אווירי: ${formatDistance(d)}, לכיוון ${compassWord(bearingDeg([fix.lon, fix.lat], [p.lon, p.lat]))}`));
       }
-      const planHere = button(ICONS.howFar, "תכנן מסלול לכאן מהמקום שלי", async () => {
-        const f = ms.locator.fix;
-        if (!f || !ms.router) {
-          toast(!ms.router ? "כדי לתכנן מסלולים צריך עדכון למפה." : "עדיין לא נמצא מיקום. לחצו קודם על 'איפה אני?'.", 6000, "toast-warn");
-          return;
-        }
-        const r = await ms.router.route([[f.lon, f.lat], [p.lon, p.lat]]);
-        if (!r.ok) {
-          toast(r.reason === "far" ? "אחת הנקודות רחוקה מכל שביל או דרך במפה." : "אין דרך שמחברת לנקודה הזו בשבילים שבמפה.", 7000, "toast-warn");
-          return;
-        }
-        showPlanned(ms, r.coords, r.lengthM, r.byClass, r.snapM,
-          { title: `מסלול אל ${p.name}`, waypoints: [[f.lon, f.lat], [p.lon, p.lat]], at: r.at });
-      }, "btn btn-primary");
+      const planHere = button(ICONS.howFar, "תכנן מסלול לכאן מהמקום שלי",
+        () => void planFromMe(ms, [p.lon, p.lat], p.name), "btn btn-primary");
       openSheet([...lines, planHere]);
     })();
   }) as EventListener);

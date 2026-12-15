@@ -14,6 +14,9 @@ import { showDownload } from "./screens";
 import { profileOf } from "../elevation";
 import { profileChart } from "./profileChart";
 import { editWaypoints, insertVia } from "../routeEdit";
+import { pointsAlong } from "../alongRoute";
+import { POI_TYPES, type PoiKind } from "../legend";
+import { loadPoiIndex } from "./poiIndex";
 
 /** Dots on the map for chosen points (also a point a route link could not reach). */
 export function setMarkers(ms: MapScreen, pts: LonLat[]) {
@@ -170,6 +173,14 @@ export function showPlanned(
   const timeLine = h("p", { class: "big" }, `זמן משוער: ${formatDuration(estimateMinutes(lengthM, 0, pace))}. ${marked}`);
   const climbNote = h("p", { class: "note" }, ms.heights ? "מחשב עליות..." : "הזמן לא כולל עליות. בעלייה ייקח יותר.");
   const chartHost = h("div", {});
+  // "בדרך תעברו ליד": the named points within 100 m of the route.
+  const alongHost = h("div", { class: "along" });
+  void loadPoiIndex(ms).then((rows) => {
+    const pts = pointsAlong(coords, rows);
+    if (!pts.length || !sheet.el.isConnected) return;
+    alongHost.replaceChildren(h("h3", {}, "בדרך תעברו ליד:"), h("ul", { class: "along-list" },
+      ...pts.map((p) => h("li", {}, `${p.name} (${POI_TYPES[p.kind as PoiKind]?.labelHe ?? ""}) · אחרי ${formatDistance(p.alongM)} לאורך המסלול`))));
+  });
   // Where this route is shown: its card, its full screen, or nowhere any more.
   let shown: "card" | "full" | "gone" = "card";
   const sheet = openSheet([
@@ -183,6 +194,7 @@ export function showPlanned(
     timeLine,
     climbNote,
     chartHost,
+    alongHost,
     ...notes,
     ms.router ? h("p", { class: "note" }, "לשינוי המסלול: לחיצה ארוכה על הקו הצהוב, ואז גרירה.") : null,
     button(ICONS.go, "צא לדרך", () => { closeSheet(); void startNavigation(ms, route); }, "btn btn-primary"),

@@ -94,6 +94,7 @@ export async function createMapScreen(
   const basemap = url("basemap")!;
   const trailsUrl = url("trails");
   const poisUrl = url("pois");
+  const streamsUrl = url("streams");
   const contoursUrl = url("contours");
   // The elevation file is read twice: hill shading (via the protocol) and
   // heights for route profiles (directly).
@@ -151,7 +152,7 @@ export async function createMapScreen(
   const pad = 0.3;
   const map = new MapLibreMap({
     container: mapEl,
-    style: buildStyle({ base: location.origin + import.meta.env.BASE_URL.replace(/\/$/, ""), basemap, trails: trailsUrl, pois: poisUrl, elevation: elevationUrl, contours: contoursUrl }),
+    style: buildStyle({ base: location.origin + import.meta.env.BASE_URL.replace(/\/$/, ""), basemap, trails: trailsUrl, pois: poisUrl, streams: streamsUrl, elevation: elevationUrl, contours: contoursUrl }),
     bounds: [[w, s], [e, n]],
     maxBounds: [[w - pad, s - pad], [e + pad, n + pad]],
     minZoom: 6,
@@ -267,6 +268,15 @@ export async function createMapScreen(
       const hit = map.queryRenderedFeatures([[ev.point.x - r, ev.point.y - r], [ev.point.x + r, ev.point.y + r]], { layers: ["my-points"] })[0];
       if (hit) {
         window.dispatchEvent(new CustomEvent("saba-point-click", { detail: hit.properties }));
+        return;
+      }
+    }
+    if (map.getLayer("pois")) {
+      const r = 18;
+      const hit = map.queryRenderedFeatures([[ev.point.x - r, ev.point.y - r], [ev.point.x + r, ev.point.y + r]], { layers: ["pois"] })[0];
+      if (hit && hit.geometry.type === "Point") {
+        const [lon, lat] = hit.geometry.coordinates;
+        window.dispatchEvent(new CustomEvent("saba-poi-click", { detail: { ...hit.properties, lon, lat } }));
         return;
       }
     }
@@ -476,12 +486,13 @@ export async function createMapScreen(
     else if (howFar) onHowFarClick(ev);
     // Full map (the route, navigation): a tap only moves the map. A card
     // would cover the bar and "סיים", and a point card can plan a new route.
-    else if (!fullMap) onTrailClick(ev);
+    // The regular screen's "מסך מלא" is only for looking: cards are fine.
+    else if (!fullMap || lookingOnly) onTrailClick(ev);
   });
   const routingFile = files.get("routing");
   // What shows around the map: a top panel (planning) hides the main buttons
   // and legend; full map also hides the zoom buttons, unless asked for.
-  let hasTopPanel = false, fullMap = false, zoomInFull = false;
+  let hasTopPanel = false, fullMap = false, zoomInFull = false, lookingOnly = false;
   const applyChrome = () => {
     mainButtons.hidden = strip.hidden = hasTopPanel || fullMap;
     zoom.hidden = fullMap && !zoomInFull;
@@ -494,12 +505,14 @@ export async function createMapScreen(
   };
   const setFullMap = (on: boolean) => {
     fullMap = on;
+    lookingOnly = false;
     if (!on) zoomInFull = false;
     applyChrome();
   };
   function openFullMap() {
     closeSheet();
     setFullMap(true);
+    lookingOnly = true;
     const end = () => { bottomHost.replaceChildren(); setFullMap(false); map.resize(); };
     bottomHost.replaceChildren(h("div", { class: "full-bar" },
       button(ICONS.whereAmI, "איפה אני?", () => void whereAmI(), "btn btn-small"),

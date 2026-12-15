@@ -127,9 +127,10 @@ None of these may be copied. The free, open sources:
    - "תכנן מסלול לכאן".
 
    Not during navigation.
-5. **Named streams** from OSM (`waterway=stream|river|wadi`) get their own
-   label layer, so every named stream shows from zoom 12. The basemap labels
-   only some of them.
+5. **Streams from OSM** (`waterway=stream|river|wadi`, not drains or pipes)
+   get their own layer: lines and names from zoom 11. Stage 1 found that the
+   basemap has no streams below zoom 13 (checked 15 Dec). With this layer,
+   the basemap's own streams are not drawn, so nothing is drawn twice.
 6. **The route card lists the points the route passes.**
    - Each point within 100 m of the route *(my call)*.
    - In order, with the distance "לאורך המסלול" from the start.

@@ -63,6 +63,21 @@ describe("map style", () => {
     expect(JSON.stringify(layer("landuse_park").paint["fill-color"])).not.toContain("cemetery");
   });
 
+  it("our own streams from zoom 11 replace the basemap's", () => {
+    const style = buildStyle({ base: "https://x/saba-map", basemap: "pmtiles://basemap.pmtiles", trails: "pmtiles://trails.pmtiles", streams: "pmtiles://streams.pmtiles" });
+    expect(validateStyleMin(style as never).map((e) => e.message)).toEqual([]);
+    const ids = style.layers.map((l) => l.id);
+    const line = style.layers.find((l) => l.id === "streams-line") as any;
+    const label = style.layers.find((l) => l.id === "streams-label") as any;
+    expect(line.minzoom).toBe(11);
+    expect(line.paint["line-color"]).toBe(STREAM.hex);
+    expect(label.minzoom).toBe(11);
+    expect(label.paint["text-color"]).toBe(STREAM.text);
+    expect(ids).not.toContain("water_stream");
+    expect(ids).not.toContain("water_waterway_label");
+    expect(ids.indexOf("streams-line")).toBeLessThan(ids.indexOf("trail-lane-1")); // trails on top
+  });
+
   it("is valid with the basemap only", () => {
     const style = buildStyle({ base: "https://x/saba-map", basemap: "pmtiles://basemap.pmtiles" });
     expect(validateStyleMin(style as never).map((e) => e.message)).toEqual([]);

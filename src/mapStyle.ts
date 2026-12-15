@@ -24,6 +24,8 @@ export interface StyleUrls {
   base: string;
   basemap: string;
   trails?: string;
+  /** Our own streams and rivers (pipeline/streams.py), from zoom 11. */
+  streams?: string;
   pois?: string;
   elevation?: string;
   contours?: string;
@@ -293,7 +295,8 @@ export function poiLayers(source: string): LayerSpecification[] {
 
 export function buildStyle(urls: StyleUrls): StyleSpecification {
   const base = basemapLayers("protomaps", namedFlavor("light"), { lang: "he" });
-  const simple = simplifyBasemap(base);
+  // With our own streams, the basemap's (from zoom 13 only) would be drawn twice.
+  const simple = simplifyBasemap(base).filter((l) => !urls.streams || (l.id !== "water_stream" && l.id !== "water_waterway_label"));
   const firstSymbol = simple.findIndex((l) => l.type === "symbol");
   let lines = simple.slice(0, firstSymbol);
   const labels = simple.slice(firstSymbol);
@@ -333,6 +336,29 @@ export function buildStyle(urls: StyleUrls): StyleSpecification {
   };
   const ours: LayerSpecification[] = [];
   const top: LayerSpecification[] = [];
+  if (urls.streams) {
+    sources.streams = { type: "vector", url: urls.streams };
+    ours.push({
+      id: "streams-line", type: "line", source: "streams", "source-layer": "streams", minzoom: 11,
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": STREAM.hex,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 11, ["match", ["get", "kind"], "river", 2.5, 1.5],
+          14, ["match", ["get", "kind"], "river", 4, 3], 17, ["match", ["get", "kind"], "river", 6, 4.5]],
+      },
+    } as LayerSpecification);
+    top.push({
+      id: "streams-label", type: "symbol", source: "streams", "source-layer": "streams", minzoom: 11,
+      filter: ["has", "name"],
+      layout: {
+        "symbol-placement": "line", "symbol-spacing": 300,
+        "text-field": ["get", "name"], "text-font": [FONT_BOLD],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 11, 14, 16, 19],
+        "text-max-angle": 35, "text-keep-upright": true, "text-padding": 4,
+      },
+      paint: { "text-color": STREAM.text, "text-halo-color": "#FFFFFF", "text-halo-width": 2.5 },
+    } as LayerSpecification);
+  }
   if (urls.trails) {
     sources.trails = { type: "vector", url: urls.trails };
     ours.push(...trailLineLayers("trails", "trails"));

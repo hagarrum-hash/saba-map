@@ -10,6 +10,7 @@ import { createMapScreen, type MapScreen } from "./ui/mapScreen";
 import { isNavigating, openRoutes, routesSection } from "./ui/routesUi";
 import { openFamilySettings, openHelp, showDownload, showFirstRun } from "./ui/screens";
 import { mountPointsLayer, pointsSection } from "./ui/pointsUi";
+import { mountPoiCards } from "./ui/poiCard";
 import { listenForLinks } from "./linkOpen";
 
 async function start(): Promise<void> {
@@ -46,6 +47,7 @@ async function start(): Promise<void> {
       })),
     });
     mountPointsLayer(ms);
+    mountPoiCards(ms);
     (window as unknown as { __map: unknown }).__map = ms.map;
   };
   await open();

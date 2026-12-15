@@ -87,10 +87,15 @@ export const PROFILE = { hex: "#6D4C41" };
 /** Grandpa's position. */
 export const ME = { hex: "#1E6FFF", accuracyFill: "rgba(30,111,255,0.15)", labelHe: "אתה כאן" };
 
-/** Points of interest (CLAUDE.md 6.3): at most 8 kinds. */
+/** Points of interest (CLAUDE.md 6.3). The first eight came first; the
+ *  landmarks after them were asked for by the family (14 Dec 2026) to help
+ *  Grandpa find his way. Must match pipeline/poi_kinds.py. Icons differ by
+ *  shape, not only by colour. */
 export type PoiKind =
   | "spring" | "viewpoint" | "drinking_water" | "parking"
-  | "peak" | "cave" | "ruins" | "camp";
+  | "peak" | "cave" | "ruins" | "camp"
+  | "cemetery" | "tomb" | "worship" | "memorial" | "water_tower"
+  | "tower" | "fuel" | "well" | "waterfall" | "shelter";
 
 export interface PoiType {
   labelHe: string;
@@ -142,10 +147,61 @@ export const POI_TYPES: Record<PoiKind, PoiType> = {
     minzoom: 14, color: "#2E7D32",
     path: "M12 4l9 16h-6l-3-6-3 6H3z",
   },
+  cemetery: {
+    labelHe: "בית קברות", sentenceHe: "בית קברות. טוב לדעת איפה אתה.",
+    minzoom: 13, color: "#616161",
+    path: "M8 19V9a4 4 0 0 1 8 0v10zM6 19h12v2H6zM11.2 10h1.6v6h-1.6zM9.5 11.5h5v1.4h-5z",
+  },
+  tomb: {
+    labelHe: "קבר", sentenceHe: "קבר עתיק או קבר של אדם קדוש.",
+    minzoom: 14, color: "#6D4C41",
+    path: "M5 18h14v2H5zM7 17v-4a5 5 0 0 1 10 0v4zM11.2 4h1.6v4h-1.6z",
+  },
+  worship: {
+    labelHe: "בית תפילה", sentenceHe: "בית כנסת, כנסייה או מסגד.",
+    minzoom: 14, color: "#5E35B1",
+    path: "M12 3l7 6v11H5V9zM10 20v-5h4v5z",
+  },
+  memorial: {
+    labelHe: "אנדרטה", sentenceHe: "אנדרטה או אתר הנצחה.",
+    minzoom: 14, color: "#455A64",
+    path: "M10.5 4h3l1 13h-5zM7 18h10v2.5H7z",
+  },
+  water_tower: {
+    labelHe: "מגדל מים", sentenceHe: "מגדל מים. נראה מרחוק, טוב להתמצאות.",
+    minzoom: 13, color: "#00838F",
+    path: "M6 4h12v6H6zM8.2 11h1.9L9 20H7zM13.9 11h1.9L17 20h-2zM9.5 15h5v1.4h-5z",
+  },
+  tower: {
+    labelHe: "אנטנה", sentenceHe: "אנטנה או תורן גבוה. נראה מרחוק, טוב להתמצאות.",
+    minzoom: 13, color: "#37474F",
+    path: "M12 3a1.6 1.6 0 1 1 0 3.2A1.6 1.6 0 0 1 12 3zM11 7h2l4.5 13h-2.2l-1-3h-4.6l-1 3H6.5zM10.4 15h3.2L12 10z",
+  },
+  fuel: {
+    labelHe: "תחנת דלק", sentenceHe: "תחנת דלק. בדרך כלל יש שם גם שירותים ומים.",
+    minzoom: 13, color: "#AD1457",
+    path: "M5 4h8v16H5zM7 6v4h4V6zM14 8h2.5l2.5 3v7.5a1.5 1.5 0 0 1-3 0V13h-2v-2h3.5v-.6L15.8 10H14z",
+  },
+  well: {
+    labelHe: "באר", sentenceHe: "באר או בור מים. לא לשתות מהמים בלי לבדוק.",
+    minzoom: 14, color: "#00695C",
+    path: "M5 6h14v2H5zM11 8h2v3h-2zM6 11h12v9H6zm2 2v5h8v-5z",
+  },
+  waterfall: {
+    labelHe: "מפל", sentenceHe: "מפל מים. בקיץ הוא לרוב יבש.",
+    minzoom: 13, color: "#0277BD",
+    path: "M4 4h16v3H4zM6.5 8h2.2v12H6.5zM10.9 8h2.2v12h-2.2zM15.3 8h2.2v12h-2.2z",
+  },
+  shelter: {
+    labelHe: "מחסה", sentenceHe: "מבנה עם גג להסתתר מגשם או משמש.",
+    minzoom: 14, color: "#795548",
+    path: "M2 11l10-7 10 7v2H2zM5 13h2v7H5zM17 13h2v7h-2z",
+  },
 };
 
 export const POI_ORDER: PoiKind[] =
-  ["spring", "viewpoint", "drinking_water", "parking", "peak", "cave", "ruins", "camp"];
+  ["spring", "viewpoint", "drinking_water", "parking", "peak", "cave", "ruins", "camp",
+    "cemetery", "tomb", "worship", "memorial", "water_tower", "tower", "fuel", "well", "waterfall", "shelter"];
 
 /** Lane width in px at a zoom (trails with several colours draw parallel lanes). */
 export const LANE_WIDTH_STOPS: [number, number][] = [[9, 1.6], [12, 3], [14, 4.5], [17, 7]];
