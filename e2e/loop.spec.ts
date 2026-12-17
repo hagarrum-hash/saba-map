@@ -154,6 +154,9 @@ test("while a point is planned the bar's buttons wait; at 8 points the loop can 
   await tapAt(page, 35.3830, 32.6895);
   await tapAt(page, 35.3920, 32.6870);
   await page.getByRole("button", { name: "הוסף עוד נקודה" }).click({ timeout: 90_000 });
+  // The card fits the map by its height at that moment, which differs on a slow
+  // machine: the 4th point could lie under the bar, and the tap hit the bar.
+  await jump(page, tabor, 14.3);
   await tapAt(page, 35.3870, 32.6850);
   const undo = page.getByRole("button", { name: "בטל נקודה אחרונה" });
   await expect(undo).toBeVisible({ timeout: 60_000 });
